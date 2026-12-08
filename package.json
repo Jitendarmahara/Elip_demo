@@ -11,7 +11,8 @@
     "ledger": "tsx scripts/buildLedger.ts",
     "smoke": "tsx scripts/llmSmoke.ts",
     "e2e": "tsx scripts/pipeline.ts",
-    "eval": "tsx scripts/eval.ts"
+    "eval": "tsx scripts/eval.ts",
+    "proof": "tsx scripts/proof.ts"
   },
   "dependencies": {
     "@octokit/rest": "^21.0.2"
