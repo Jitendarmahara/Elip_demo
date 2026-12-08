@@ -9,7 +9,8 @@
     "test:watch": "vitest",
     "typecheck": "tsc --noEmit",
     "ledger": "tsx scripts/buildLedger.ts",
-    "smoke": "tsx scripts/llmSmoke.ts"
+    "smoke": "tsx scripts/llmSmoke.ts",
+    "e2e": "tsx scripts/pipeline.ts"
   },
   "dependencies": {
     "@octokit/rest": "^21.0.2"
