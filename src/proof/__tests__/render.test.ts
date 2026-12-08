@@ -115,4 +115,33 @@ describe('proof page renderer', () => {
     expect(html.startsWith('<!DOCTYPE html>')).toBe(true);
     expect(html).toContain('</html>');
   });
+
+  it('renders the role fit map: covered requirements and honest gaps', () => {
+    const html = renderProofPage({
+      ...base,
+      role: { title: 'SWE Intern — Elip', sourceUrl: 'https://ycombinator.com/jobs/x' },
+      fit: {
+        totalCount: 2,
+        coveredCount: 1,
+        requirements: [
+          { id: 'r1', text: 'Build real-time systems', supportingClaims: [provenClaim] },
+          { id: 'r2', text: 'Kubernetes at scale', supportingClaims: [] },
+        ],
+        gaps: [{ id: 'r2', text: 'Kubernetes at scale', supportingClaims: [] }],
+      },
+    });
+    expect(html).toContain('Applying for');
+    expect(html).toContain('SWE Intern — Elip');
+    expect(html).toContain('1 of 2');
+    expect(html).toContain('Build real-time systems');
+    expect(html).toContain('href="#claim-websocket"'); // covered req links to the claim card
+    expect(html).toContain('Kubernetes at scale');
+    expect(html).toContain('honest gap'); // the uncovered requirement is shown, not hidden
+  });
+
+  it('omits the fit section when no fit map is supplied', () => {
+    const html = renderProofPage(base);
+    expect(html).not.toContain('class="fit"');
+    expect(html).not.toContain('Applying for');
+  });
 });

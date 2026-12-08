@@ -5,6 +5,7 @@
 import type { ProofInput } from './types';
 import type { ScoredClaim, DisplayStatus, Evidence } from '../domain/types';
 import type { AnswerOutcome } from '../orchestrator/Orchestrator';
+import type { FitCoverage } from '../fit/coverage';
 import { buildClaimIndex } from '../grounding/gate';
 
 export function escapeHtml(s: string): string {
@@ -128,6 +129,38 @@ function trustBanner(input: ProofInput): string {
     </section>`;
 }
 
+function fitSection(fit: FitCoverage, role?: ProofInput['role']): string {
+  const source = role
+    ? ` for <a href="${escapeHtml(role.sourceUrl)}" target="_blank" rel="noopener noreferrer">${escapeHtml(role.title)}</a>`
+    : '';
+  const reqRow = (r: FitCoverage['requirements'][number]): string => {
+    if (r.supportingClaims.length === 0) {
+      return `<li class="req gap">
+        <div class="req-text">${escapeHtml(r.text)}</div>
+        <div class="req-gap">No verified evidence yet — shown as an honest gap, not papered over.</div>
+      </li>`;
+    }
+    const chips = r.supportingClaims
+      .map(
+        (c) =>
+          `<a class="reqclaim" href="#claim-${escapeHtml(c.skill.toLowerCase())}">${badge(c.displayStatus)} ${escapeHtml(c.skill)}</a>`,
+      )
+      .join('');
+    return `<li class="req covered">
+      <div class="req-text">${escapeHtml(r.text)}</div>
+      <div class="req-claims">${chips}</div>
+    </li>`;
+  };
+  return `
+    <section class="fit">
+      <h2>Fit${source}</h2>
+      <p class="section-sub">Requirements extracted from the real posting, each mapped to the candidate's
+      verified evidence. <strong>${fit.coveredCount} of ${fit.totalCount}</strong> requirements are backed by
+      verified evidence; the rest are shown as honest gaps.</p>
+      <ul class="reqs">${fit.requirements.map(reqRow).join('')}</ul>
+    </section>`;
+}
+
 export function renderProofPage(input: ProofInput): string {
   const counts: Record<DisplayStatus, number> = {
     proven: 0,
@@ -148,6 +181,10 @@ export function renderProofPage(input: ProofInput): string {
 
   const answersHtml = input.answers.map((a) => answerBlock(a, input.ledger)).join('');
   const ledgerHtml = input.ledger.map(claimCard).join('');
+  const fitHtml = input.fit ? fitSection(input.fit, input.role) : '';
+  const roleLine = input.role
+    ? `<div class="role">Applying for <a href="${escapeHtml(input.role.sourceUrl)}" target="_blank" rel="noopener noreferrer">${escapeHtml(input.role.title)}</a></div>`
+    : '';
 
   const date = escapeHtml(input.generatedAt);
   const login = escapeHtml(input.candidate.login);
@@ -221,6 +258,19 @@ export function renderProofPage(input: ProofInput): string {
   .reasons li { font-size: 12.5px; color: var(--muted); padding: 2px 0 2px 16px; position: relative; }
   .reasons li::before { content: "·"; position: absolute; left: 4px; }
   .trace { margin-top: 12px; font-size: 11.5px; color: var(--muted); font-family: ui-monospace, SFMono-Regular, Menlo, monospace; word-break: break-word; }
+  .role { font-size: 14px; color: var(--muted); margin-top: 2px; }
+  .role a { color: var(--supported); text-decoration: none; font-weight: 600; }
+  .fit { margin-top: 8px; }
+  .reqs { list-style: none; padding: 0; margin: 0; display: grid; gap: 10px; }
+  .req { background: #fff; border: 1px solid var(--line); border-radius: 10px; padding: 14px 16px; }
+  .req.gap { border-left: 3px solid var(--claimed); background: #fffdf6; }
+  .req.covered { border-left: 3px solid var(--proven); }
+  .req-text { font-weight: 600; font-size: 15px; margin-bottom: 8px; }
+  .req-claims { display: flex; flex-wrap: wrap; gap: 8px; }
+  .reqclaim { display: inline-flex; align-items: center; gap: 6px; text-decoration: none; color: var(--ink);
+    font-size: 13px; border: 1px solid var(--line); border-radius: 999px; padding: 3px 10px 3px 6px; }
+  .reqclaim:hover { border-color: var(--supported); }
+  .req-gap { font-size: 13px; color: var(--claimed); }
   .trust { background: #fff; border: 1px solid var(--line); border-radius: 12px; padding: 20px 22px; margin: 8px 0 8px; }
   .trust h2 { margin-top: 0; }
   .trust-sub { color: var(--muted); font-size: 14px; margin: 0 0 14px; }
@@ -238,11 +288,14 @@ export function renderProofPage(input: ProofInput): string {
     <header class="top">
       <div class="brand">Warrant · Verified Application</div>
       <h1><a href="${profileUrl}" target="_blank" rel="noopener noreferrer">@${login}</a></h1>
+      ${roleLine}
       <div class="meta">Generated from live GitHub evidence on ${date}. Every claim below links to its source — re-check any of them yourself.</div>
       <div class="chips">${summaryChips}</div>
     </header>
 
     ${trustBanner(input)}
+
+    ${fitHtml}
 
     <section>
       <h2>Application answers</h2>

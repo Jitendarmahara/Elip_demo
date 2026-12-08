@@ -11,10 +11,18 @@ import { DeepSeekClient } from '../src/llm/client';
 import { DrafterAgent } from '../src/agents/DrafterAgent';
 import { JudgeAgent } from '../src/agents/JudgeAgent';
 import { AbstainRepairAgent } from '../src/agents/RepairAgent';
+import { RelevanceAgent } from '../src/agents/RelevanceAgent';
 import { Orchestrator, type AnswerOutcome } from '../src/orchestrator/Orchestrator';
 import { runGateEval, runGamingEval } from '../src/eval/harness';
+import { buildCoverage, orderByRelevance } from '../src/fit/coverage';
 import { renderProofPage } from '../src/proof/render';
 import type { TrustSummary } from '../src/proof/types';
+
+const ROLE = {
+  title: 'Software Engineer Intern (6 months, PPO opportunity) — Elip AI',
+  sourceUrl:
+    'https://www.ycombinator.com/companies/elip-ai/jobs/Z3IDeCh-software-engineer-intern-6-months-ppo-opportunity',
+};
 
 function loadEnv(path = '.env'): void {
   try {
@@ -43,6 +51,15 @@ async function main() {
     process.exit(1);
   }
 
+  const jdPath = resolve('data/elip-jd.md');
+  let jobDescription: string;
+  try {
+    jobDescription = readFileSync(jdPath, 'utf8');
+  } catch {
+    console.error(`Missing job description at ${jdPath}`);
+    process.exit(1);
+  }
+
   console.log(`\n⏳ Building live ledger for @${GITHUB_LOGIN} …`);
   const collected = await new GithubSource(GITHUB_TOKEN).collect(GITHUB_LOGIN);
   const ledger = buildLedger(claimsFromCollected(collected));
@@ -53,6 +70,16 @@ async function main() {
     baseUrl: process.env.LLM_BASE_URL,
     model: process.env.LLM_MODEL,
   });
+
+  // Relevance: map the real role's requirements to the verified ledger (live DeepSeek).
+  console.log(`   matching against role: ${ROLE.title}`);
+  const relevance = await new RelevanceAgent(llm).run({ jobDescription, ledger });
+  const fit = buildCoverage(relevance, ledger);
+  console.log(`   fit: ${fit.coveredCount}/${fit.totalCount} requirements backed by verified evidence`);
+
+  // Lead with role-relevant evidence when drafting (pure emphasis; cites are unchanged).
+  const draftingLedger = orderByRelevance(ledger, relevance);
+
   const orch = new Orchestrator({
     drafter: new DrafterAgent(llm),
     judge: new JudgeAgent(llm),
@@ -62,7 +89,7 @@ async function main() {
   const answers: AnswerOutcome[] = [];
   for (const q of QUESTIONS) {
     console.log(`   answering: ${q}`);
-    answers.push(await orch.answerQuestion(q, ledger));
+    answers.push(await orch.answerQuestion(q, draftingLedger));
   }
 
   // Deterministic trust numbers — free, no network — for the "why trust this" banner.
@@ -81,6 +108,8 @@ async function main() {
     ledger,
     answers,
     trust,
+    role: ROLE,
+    fit,
   });
 
   const outDir = resolve('proof');

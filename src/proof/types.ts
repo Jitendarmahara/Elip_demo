@@ -5,6 +5,7 @@
 
 import type { ScoredClaim } from '../domain/types';
 import type { AnswerOutcome } from '../orchestrator/Orchestrator';
+import type { FitCoverage } from '../fit/coverage';
 
 /**
  * The measured trust numbers, passed in from the deterministic eval harness
@@ -31,4 +32,11 @@ export interface ProofInput {
   answers: AnswerOutcome[];
   /** Optional measured trust numbers for the methodology banner. */
   trust?: TrustSummary;
+  /** The specific role this application targets. */
+  role?: {
+    title: string;
+    sourceUrl: string;
+  };
+  /** Role fit map from the Relevance agent: requirement -> verified support + gaps. */
+  fit?: FitCoverage;
 }
