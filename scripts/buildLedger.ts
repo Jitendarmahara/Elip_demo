@@ -1,22 +1,11 @@
 // Live end-to-end: real GitHub account -> real evidence -> scored ledger.
 // No static data. Requires GITHUB_TOKEN + GITHUB_LOGIN in .env.
 
-import { readFileSync } from 'node:fs';
 import { GithubSource } from '../src/sources/github';
 import { claimsFromCollected } from '../src/ledger/claims';
 import { buildLedger } from '../src/domain/scoring';
 import type { ScoredClaim } from '../src/domain/types';
-
-function loadEnv(path = '.env'): void {
-  try {
-    for (const line of readFileSync(path, 'utf8').split('\n')) {
-      const m = line.match(/^\s*([A-Z0-9_]+)\s*=\s*(.*)\s*$/);
-      if (m && m[1] && !(m[1] in process.env)) process.env[m[1]] = m[2];
-    }
-  } catch {
-    /* no .env — rely on real environment */
-  }
-}
+import { loadEnv } from './env';
 
 const STATUS_BADGE: Record<ScoredClaim['displayStatus'], string> = {
   proven: '🟢 PROVEN',
@@ -49,6 +38,10 @@ async function main() {
   console.log(`VERIFIED LEDGER — @${login}`);
   console.log(`account ownership proven via token: ${collected.ownershipVerified ? 'YES' : 'NO (token belongs to a different account)'}`);
   console.log(`claims: ${ledger.length}   ${Object.entries(counts).map(([k, v]) => `${k}:${v}`).join('  ')}`);
+  if (collected.warnings.length) {
+    console.log('─'.repeat(72));
+    for (const w of collected.warnings) console.log(`⚠️  ${w}`);
+  }
   console.log('─'.repeat(72));
 
   for (const c of ledger.sort((a, b) => b.competenceScore - a.competenceScore)) {
@@ -56,8 +49,7 @@ async function main() {
     console.log(
       `   competence=${c.competenceScore.toFixed(2)}  authorship=${c.authorshipScore.toFixed(2)}  corroboration=${c.corroborationScore.toFixed(2)}`,
     );
-    // Honest receipt: when a claim is corroborated, point to the evidence that actually
-    // corroborated it, not just the first repo we happened to see.
+    // When corroborated, point to the evidence that actually corroborated it.
     const driver =
       c.corroborationScore > 0
         ? c.evidence.find((e) => e.corroboration === 'third_party' && e.sourceUrl)

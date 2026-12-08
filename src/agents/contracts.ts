@@ -1,13 +1,10 @@
-// LOCKED CONTRACTS. These interfaces are the law each worktree agent codes against.
-// Change them here (deliberately) — never fork a divergent shape inside an agent.
+// Shared agent contracts. Each agent codes against the interface here, never a forked shape.
 
 import type { Agent } from './Agent';
 import type { ScoredClaim } from '../domain/types';
 import type { DraftAnswer, SentenceCheck } from '../grounding/gate';
 
-// ── Relevance agent ────────────────────────────────────────────────────────────
-// Job: read a job description, extract its requirements, rank the candidate's ledger
-// claims against them. (R2)
+// Relevance agent: read a job description, extract requirements, rank ledger claims.
 export interface JobRequirement {
   id: string;
   text: string;
@@ -23,20 +20,15 @@ export interface RelevanceResult {
 }
 export type RelevanceAgent = Agent<RelevanceRequest, RelevanceResult>;
 
-// ── Drafter agent ──────────────────────────────────────────────────────────────
-// Job: answer ONE application question, grounded ONLY in the ledger, emitting sentences
-// each tagged with the claim skills it relies on. It must prefer to say less than to
-// invent. Output is a DraftAnswer (the gate's input type).
+// Drafter agent: answer ONE question grounded only in the ledger; output is the gate's input.
 export interface DraftRequest {
   question: string;
   ledger: ScoredClaim[];
 }
 export type DrafterAgent = Agent<DraftRequest, DraftAnswer>;
 
-// ── Entailment judge agent ───────────────────────────────────────────────────────
-// Job: for ONE sentence + the evidence excerpts it cites, decide whether the evidence
-// genuinely SUPPORTS the sentence (tier 3 — catches semantic/entity fabrication the
-// deterministic gate defers, e.g. a bare "Kafka").
+// Entailment judge: for ONE sentence + its cited evidence, decide whether the evidence
+// genuinely supports it (tier 3 — catches semantic fabrication the gate defers).
 export interface JudgeRequest {
   sentence: string;
   evidence: string[];
@@ -47,12 +39,13 @@ export interface JudgeVerdict {
 }
 export type JudgeAgent = Agent<JudgeRequest, JudgeVerdict>;
 
-// ── Repair / abstain agent ───────────────────────────────────────────────────────
-// Job: when the gate blocks or the judge rejects, either revise using only grounded
-// material, or abstain and produce ONE targeted question for the candidate that would
-// create the missing evidence. Never invents. (R6)
+// Repair / abstain agent: on a blocked/rejected answer, either revise using only grounded
+// material, or abstain and ask the candidate one targeted question. Never invents.
 export interface RepairRequest {
   question: string;
+  /** The full draft that failed the gate/judge (so a reviser can keep grounded parts). */
+  draft: DraftAnswer;
+  /** The sentences the gate blocked outright (carry the ungrounded specifics to drop). */
   blocked: SentenceCheck[];
   ledger: ScoredClaim[];
 }

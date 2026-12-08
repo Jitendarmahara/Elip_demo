@@ -156,4 +156,22 @@ describe('grounding gate', () => {
     const r = checkAnswer(answer([]), ledger);
     expect(r.verdict).toBe('pass');
   });
+
+  it('BLOCKS an uncited, token-free experience claim (tier-1 hole closed)', () => {
+    const r = checkAnswer(
+      answer([{ text: 'I have deep experience building distributed systems.', citations: [] }]),
+      ledger,
+    );
+    expect(r.verdict).toBe('block');
+    expect(r.sentences[0]!.verdict).toBe('block');
+  });
+
+  it('still SHIPS a genuine uncited pleasantry as clean', () => {
+    const r = checkAnswer(
+      answer([{ text: 'I would be glad to bring this to your team.', citations: [] }]),
+      ledger,
+    );
+    expect(r.verdict).toBe('pass');
+    expect(r.sentences[0]!.verdict).toBe('clean');
+  });
 });

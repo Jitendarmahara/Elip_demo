@@ -1,6 +1,5 @@
-// Turns the Relevance agent's output into a role FIT MAP: for each requirement of the role,
-// which of the candidate's verified claims support it — and, just as important, which
-// requirements have NO support (the honest gaps). Pure and deterministic: it only resolves
+// Turns the Relevance agent's output into a role FIT MAP: for each requirement, which claims
+// support it and which have none (the honest gaps). Pure and deterministic — it only resolves
 // and orders what the Relevance agent returned; it never invents a match.
 
 import type { RelevanceResult } from '../agents/contracts';
@@ -61,11 +60,8 @@ export function buildCoverage(result: RelevanceResult, ledger: ScoredClaim[]): F
   };
 }
 
-/**
- * A relevance weight per claim skill = how many of the role's requirements it supports.
- * Used to order the ledger so the drafter leads with role-relevant evidence. Pure emphasis:
- * it reorders, it never changes what the drafter is allowed to cite.
- */
+// A weight per claim skill = how many requirements it supports. Used to order the ledger so
+// the drafter leads with role-relevant evidence; it reorders, never changes what may be cited.
 export function relevanceWeights(result: RelevanceResult): Map<string, number> {
   const w = new Map<string, number>();
   for (const rc of result.rankedClaims) {

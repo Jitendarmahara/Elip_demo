@@ -1,4 +1,28 @@
 import { describe, it, expect } from 'vitest';
+import { assertsExperience } from '../specifics';
+
+describe('assertsExperience', () => {
+  it.each([
+    'I have deep experience building distributed systems.',
+    'I led the backend architecture for a large team.',
+    'I built a real-time trading engine.',
+    'I am an expert in scalable backend architecture.',
+    'I designed and shipped the payments service.',
+    'Years of hands-on work with high-throughput systems.',
+  ])('flags factual/experience claim: %s', (s) => expect(assertsExperience(s)).toBe(true));
+
+  it.each([
+    "I'd be glad to bring this to your team.",
+    'I would love to join your team.',
+    'I am excited about this opportunity.',
+    'Thank you for considering my application.',
+    'I look forward to discussing this further.',
+    'I ran into some interesting problems along the way.', // ambiguous "ran" must not trip
+    'I used to think scaling was simple.', // ambiguous "used" idiom
+  ])('treats courteous/forward-looking prose as non-claim: %s', (s) =>
+    expect(assertsExperience(s)).toBe(false),
+  );
+});
 import { extractSpecifics } from '../specifics';
 
 const norms = (t: string) => extractSpecifics(t).map((s) => s.norm);

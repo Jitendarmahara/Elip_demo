@@ -117,7 +117,7 @@ draft(answer) ──► Stage 1: STRUCTURE
                     ✗ no citations / unresolved claimId  ──► reject → abstain
                   ──► Stage 2: ENTAILMENT
                     for each (sentence, cited excerpt): does the excerpt SUPPORT it?
-                    (Claude judge, conservative threshold; NLI optional)
+                    (LLM entailment judge, conservative threshold; NLI optional)
                     ✗ unsupported / overstated         ──► reject → abstain
                   ──► PASS: answer is grounded + carries its receipts
 ```
@@ -155,7 +155,7 @@ draft(answer) ──► Stage 1: STRUCTURE
         ┌───────▼─────┐  ┌──────▼──────┐  ┌──────▼──────┐  ┌─────▼────────┐
         │ Ledger      │  │ Answer +    │  │ Eval        │  │ Executor     │
         │ builder     │  │ Gate engine │  │ harness     │  │ (OPTIONAL    │
-        │ GitHub +    │  │ Claude ×2   │  │ metrics on  │  │  adapter,    │
+        │ GitHub +    │  │ LLM judge ×2 │  │ metrics on  │  │  adapter,    │
         │ deploy +    │  │ stages      │  │ gate+ledger │  │  off critical│
         │ resume      │  │             │  │             │  │  path)       │
         └──────┬──────┘  └──────┬──────┘  └─────────────┘  └─────┬────────┘
@@ -169,8 +169,8 @@ draft(answer) ──► Stage 1: STRUCTURE
 
 **Stack (plays to backend / TS strengths):** TypeScript, pnpm workspaces · Fastify · Postgres
 (Prisma) · **Redis + BullMQ** for durable, idempotent, retried long-running jobs (the
-genuine distributed-systems need) · Octokit · Playwright (optional adapter) · Anthropic SDK
-`claude-sonnet-5-5` (drafting + entailment judge), escalate to `claude-opus-5-5` only on
+genuine distributed-systems need) · Octokit · Playwright (optional adapter) · an OpenAI-compatible LLM
+a fast model (drafting + entailment judge), escalate to a stronger model only on
 borderline entailment · Next.js for onboarding/approval/proof views.
 
 **Cut from v1:** real-time WebSocket live-tracking (gold-plating for a single user's few
@@ -240,11 +240,11 @@ overwrites verified evidence.
   README, Dockerfile, CI, commit authorship+timing, **external PRs**, contributors, stars.
 - Deploy liveness: fetch candidate's live URLs (perps.thinks.live etc.), 200 + tech fingerprint
   → `deploy` existence evidence.
-- Resume → text → Claude extraction → `claimed_only` claims, then match → promote.
+- Resume → text → LLM extraction → `claimed_only` claims, then match → promote.
 - Output: a ledger where every claim carries existence + competence + corroboration, honestly.
 
 ### Pillar 2 — Answer + two-stage gate *(§3)*
-- Claude structured output (Stage 1), separate entailment judge pass (Stage 2), deterministic
+- LLM structured output (Stage 1), separate entailment judge pass (Stage 2), deterministic
   citation resolver between them. Abstain is first-class. Every shipped answer carries receipts.
 
 ### Pillar 3 — Eval harness *(§5)*
@@ -281,7 +281,7 @@ double-process; status surfaced by polling (no WS).
 ## 9. Security & privacy
 - GitHub PAT: read-only, public scope, encrypted at rest; never committed (repo already
   gitignores env + secrets).
-- Resume PII goes to Claude for parsing — stated plainly to the candidate.
+- Resume PII goes to the LLM for parsing — stated plainly to the candidate.
 - Proof view: scoped token, expiry, candidate-controlled exposure, PII-minimized, revocable.
 - No employer/candidate identity leaves the system to third parties without consent.
 

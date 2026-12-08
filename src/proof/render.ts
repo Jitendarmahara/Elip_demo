@@ -1,6 +1,5 @@
-// Pure, deterministic renderer for the employer-facing proof page. No I/O, no network,
-// no LLM — takes a ProofInput, returns a self-contained HTML string. Every value it
-// prints comes from the input; it never fabricates evidence or links.
+// Pure, deterministic renderer for the proof page: ProofInput -> self-contained HTML. Every
+// value printed comes from the input; it never fabricates evidence or links.
 
 import type { ProofInput } from './types';
 import type { ScoredClaim, DisplayStatus, Evidence } from '../domain/types';
@@ -30,7 +29,6 @@ function badge(status: DisplayStatus): string {
 
 const pct = (n: number): string => `${(n * 100).toFixed(1)}%`;
 
-/** One evidence row: the exact excerpt + the real link the employer re-checks. */
 function evidenceRow(e: Evidence): string {
   const excerpt = e.excerpt ? `<span class="excerpt">“${escapeHtml(e.excerpt)}”</span>` : '';
   const link = e.sourceUrl
@@ -91,7 +89,6 @@ function answerBlock(a: AnswerOutcome, ledger: ScoredClaim[]): string {
     })
     .join('');
 
-  // The evidence chain behind this answer: every cited claim, de-duplicated.
   const citedKeys = [...new Set(sentences.flatMap((s) => s.citations.map((c) => c.toLowerCase())))];
   const citedClaims = citedKeys
     .map((k) => index.get(k))
@@ -110,6 +107,29 @@ function answerBlock(a: AnswerOutcome, ledger: ScoredClaim[]): string {
       ${evidence}
       <div class="trace">${escapeHtml(a.events.join('  →  '))}</div>
     </div>`;
+}
+
+// Ownership status + any collection warnings. Renders nothing when ownership is proven and
+// there were no warnings, so a trust page never pretends completeness it lacks.
+function integrityBanner(input: ProofInput): string {
+  const warnings = input.warnings ?? [];
+  if (input.ownershipVerified && warnings.length === 0) return '';
+
+  const ownershipLine = !input.ownershipVerified
+    ? `<li><strong>Account ownership not proven</strong> — the API token does not belong to @${escapeHtml(
+        input.candidate.login,
+      )}, so authorship is capped at "email-only" and no claim can reach “Proven”.</li>`
+    : '';
+  const warnLines = warnings
+    .map((w) => `<li>${escapeHtml(w)}</li>`)
+    .join('');
+
+  return `
+    <section class="integrity">
+      <h2>Collection integrity</h2>
+      <p class="section-sub">Shown so you don't mistake a partial read for a complete one.</p>
+      <ul class="warnlist">${ownershipLine}${warnLines}</ul>
+    </section>`;
 }
 
 function trustBanner(input: ProofInput): string {
@@ -271,6 +291,10 @@ export function renderProofPage(input: ProofInput): string {
     font-size: 13px; border: 1px solid var(--line); border-radius: 999px; padding: 3px 10px 3px 6px; }
   .reqclaim:hover { border-color: var(--supported); }
   .req-gap { font-size: 13px; color: var(--claimed); }
+  .integrity { background: var(--claimed-bg); border: 1px solid #efe2b0; border-radius: 12px; padding: 16px 22px; margin: 8px 0 16px; }
+  .integrity h2 { margin: 0 0 2px; font-size: 16px; color: var(--claimed); }
+  .warnlist { margin: 6px 0 0; padding-left: 20px; }
+  .warnlist li { font-size: 13.5px; color: #6a5600; margin: 4px 0; }
   .trust { background: #fff; border: 1px solid var(--line); border-radius: 12px; padding: 20px 22px; margin: 8px 0 8px; }
   .trust h2 { margin-top: 0; }
   .trust-sub { color: var(--muted); font-size: 14px; margin: 0 0 14px; }
@@ -292,6 +316,8 @@ export function renderProofPage(input: ProofInput): string {
       <div class="meta">Generated from live GitHub evidence on ${date}. Every claim below links to its source — re-check any of them yourself.</div>
       <div class="chips">${summaryChips}</div>
     </header>
+
+    ${integrityBanner(input)}
 
     ${trustBanner(input)}
 

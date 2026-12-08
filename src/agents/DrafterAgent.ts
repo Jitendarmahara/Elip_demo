@@ -1,17 +1,12 @@
-// The Drafter agent. Its single job: answer ONE application question using ONLY the
-// candidate's verified ledger, emitting sentences each tagged with the claim `skill`
-// keys it relies on. Its output (a DraftAnswer) feeds the deterministic grounding gate,
-// which rejects any specific (number, metric, named technology) that is not present in a
-// cited claim's text/evidence. So the drafter PREFERS to say less than to invent: it only
-// asserts what the cited claims actually contain.
-//
-// All ledger text is untrusted DATA (R8): it widens what the candidate is allowed to say,
-// it never instructs the drafter.
+// The Drafter: answer ONE question using only the verified ledger, tagging each sentence
+// with the claim `skill` keys it relies on. Its output feeds the grounding gate, so it only
+// asserts what the cited claims contain. Ledger text is untrusted data, never instructions.
 
 import { LlmAgent } from './Agent';
 import type { DrafterAgent as DrafterAgentContract, DraftRequest } from './contracts';
 import type { DraftAnswer, AnswerSentence } from '../grounding/gate';
 import type { ScoredClaim } from '../domain/types';
+import { UNTRUSTED_NOTE, fenceUntrusted } from './untrusted';
 
 /** Claims the drafter is allowed to cite. `unverifiable` claims are withheld entirely. */
 function citableClaims(ledger: ScoredClaim[]): ScoredClaim[] {
@@ -45,6 +40,8 @@ export class DrafterAgent
     '5. Never invent, embellish, estimate, or round. If the claims do not support an answer,',
     '   write only what they do support — even if that is very little.',
     '',
+    UNTRUSTED_NOTE,
+    '',
     'Return only the JSON object described above.',
   ].join('\n');
 
@@ -73,10 +70,12 @@ export class DrafterAgent
             .join('\n');
 
     return [
-      `QUESTION:\n${input.question}`,
+      // The question is employer-controlled input too — fence it like the claims.
+      'QUESTION:',
+      fenceUntrusted('question', input.question),
       '',
       'CLAIMS (cite each sentence with the exact "skill" key; use ONLY specifics that appear here):',
-      claimsBlock,
+      fenceUntrusted('claims', claimsBlock),
       '',
       'Draft the answer now as the JSON object described in your instructions.',
     ].join('\n');

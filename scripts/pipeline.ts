@@ -2,26 +2,14 @@
 // No static data: the ledger is your real account; the answers are generated live; the
 // only input is the application question text.
 
-import { readFileSync } from 'node:fs';
 import { GithubSource } from '../src/sources/github';
 import { claimsFromCollected } from '../src/ledger/claims';
 import { buildLedger } from '../src/domain/scoring';
 import { DeepSeekClient } from '../src/llm/client';
 import { DrafterAgent } from '../src/agents/DrafterAgent';
-import { JudgeAgent } from '../src/agents/JudgeAgent';
-import { AbstainRepairAgent } from '../src/agents/RepairAgent';
 import { Orchestrator } from '../src/orchestrator/Orchestrator';
-
-function loadEnv(path = '.env'): void {
-  try {
-    for (const line of readFileSync(path, 'utf8').split('\n')) {
-      const m = line.match(/^\s*([A-Z0-9_]+)\s*=\s*(.*)\s*$/);
-      if (m && m[1] && !(m[1] in process.env)) process.env[m[1]] = m[2];
-    }
-  } catch {
-    /* rely on real environment */
-  }
-}
+import { makeJudge, makeRepair, configSummary } from './agentConfig';
+import { loadEnv } from './env';
 
 const QUESTIONS = [
   'Describe your experience building real-time or distributed backend systems.',
@@ -37,10 +25,11 @@ async function main() {
     process.exit(1);
   }
 
-  console.log(`\n⏳ Building live ledger for @${GITHUB_LOGIN} …`);
+  console.log(`\n⏳ Building live ledger for @${GITHUB_LOGIN} …  (${configSummary()})`);
   const collected = await new GithubSource(GITHUB_TOKEN).collect(GITHUB_LOGIN);
   const ledger = buildLedger(claimsFromCollected(collected));
-  console.log(`   ledger: ${ledger.length} claims (keys: ${ledger.map((c) => c.skill).slice(0, 8).join(', ')}…)`);
+  console.log(`   ledger: ${ledger.length} claims · ownership ${collected.ownershipVerified ? 'PROVEN' : 'NOT proven'} (keys: ${ledger.map((c) => c.skill).slice(0, 8).join(', ')}…)`);
+  for (const w of collected.warnings) console.log(`   ⚠️  ${w}`);
 
   const llm = new DeepSeekClient({
     apiKey: DEEPSEEK_API_KEY,
@@ -49,8 +38,8 @@ async function main() {
   });
   const orch = new Orchestrator({
     drafter: new DrafterAgent(llm),
-    judge: new JudgeAgent(llm),
-    repair: new AbstainRepairAgent(),
+    judge: makeJudge(llm),
+    repair: makeRepair(llm),
   });
 
   for (const q of QUESTIONS) {

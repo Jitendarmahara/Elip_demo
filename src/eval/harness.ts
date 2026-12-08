@@ -1,5 +1,5 @@
-// Runs the eval fixtures and produces metrics. Deterministic evals (gate, gaming) need
-// no network. The judge eval drives a real JudgeAgent.
+// Runs the eval fixtures and produces metrics. Gate/gaming are deterministic; the judge eval
+// drives a real JudgeAgent.
 
 import { checkAnswer } from '../grounding/gate';
 import { buildLedger } from '../domain/scoring';

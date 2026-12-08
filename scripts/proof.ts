@@ -9,31 +9,20 @@ import { claimsFromCollected } from '../src/ledger/claims';
 import { buildLedger } from '../src/domain/scoring';
 import { DeepSeekClient } from '../src/llm/client';
 import { DrafterAgent } from '../src/agents/DrafterAgent';
-import { JudgeAgent } from '../src/agents/JudgeAgent';
-import { AbstainRepairAgent } from '../src/agents/RepairAgent';
 import { RelevanceAgent } from '../src/agents/RelevanceAgent';
+import { makeJudge, makeRepair, configSummary } from './agentConfig';
 import { Orchestrator, type AnswerOutcome } from '../src/orchestrator/Orchestrator';
 import { runGateEval, runGamingEval } from '../src/eval/harness';
 import { buildCoverage, orderByRelevance } from '../src/fit/coverage';
 import { renderProofPage } from '../src/proof/render';
 import type { TrustSummary } from '../src/proof/types';
+import { loadEnv } from './env';
 
 const ROLE = {
   title: 'Software Engineer Intern (6 months, PPO opportunity) — Elip AI',
   sourceUrl:
     'https://www.ycombinator.com/companies/elip-ai/jobs/Z3IDeCh-software-engineer-intern-6-months-ppo-opportunity',
 };
-
-function loadEnv(path = '.env'): void {
-  try {
-    for (const line of readFileSync(path, 'utf8').split('\n')) {
-      const m = line.match(/^\s*([A-Z0-9_]+)\s*=\s*(.*)\s*$/);
-      if (m && m[1] && !(m[1] in process.env)) process.env[m[1]] = m[2];
-    }
-  } catch {
-    /* rely on real environment */
-  }
-}
 
 // The application questions. The last is intentional bait: no evidence supports it, so the
 // page must show an honest abstention — that is the feature, on display.
@@ -60,10 +49,11 @@ async function main() {
     process.exit(1);
   }
 
-  console.log(`\n⏳ Building live ledger for @${GITHUB_LOGIN} …`);
+  console.log(`\n⏳ Building live ledger for @${GITHUB_LOGIN} …  (${configSummary()})`);
   const collected = await new GithubSource(GITHUB_TOKEN).collect(GITHUB_LOGIN);
   const ledger = buildLedger(claimsFromCollected(collected));
-  console.log(`   ledger: ${ledger.length} claims`);
+  console.log(`   ledger: ${ledger.length} claims · ownership ${collected.ownershipVerified ? 'PROVEN' : 'NOT proven'}`);
+  for (const w of collected.warnings) console.log(`   ⚠️  ${w}`);
 
   const llm = new DeepSeekClient({
     apiKey: DEEPSEEK_API_KEY,
@@ -71,19 +61,26 @@ async function main() {
     model: process.env.LLM_MODEL,
   });
 
-  // Relevance: map the real role's requirements to the verified ledger (live DeepSeek).
+  // Map the role's requirements to the verified ledger. Degrade gracefully: if it fails, the
+  // page still renders (ledger + answers) without the fit map rather than crashing.
   console.log(`   matching against role: ${ROLE.title}`);
-  const relevance = await new RelevanceAgent(llm).run({ jobDescription, ledger });
-  const fit = buildCoverage(relevance, ledger);
-  console.log(`   fit: ${fit.coveredCount}/${fit.totalCount} requirements backed by verified evidence`);
-
-  // Lead with role-relevant evidence when drafting (pure emphasis; cites are unchanged).
-  const draftingLedger = orderByRelevance(ledger, relevance);
+  let fit: ReturnType<typeof buildCoverage> | undefined;
+  let draftingLedger = ledger;
+  const relevanceWarnings: string[] = [];
+  try {
+    const relevance = await new RelevanceAgent(llm).run({ jobDescription, ledger });
+    fit = buildCoverage(relevance, ledger);
+    draftingLedger = orderByRelevance(ledger, relevance);
+    console.log(`   fit: ${fit.coveredCount}/${fit.totalCount} requirements backed by verified evidence`);
+  } catch (e) {
+    relevanceWarnings.push(`Role fit map unavailable (relevance step failed): ${(e as Error).message}`);
+    console.log(`   ⚠️  ${relevanceWarnings[0]}`);
+  }
 
   const orch = new Orchestrator({
     drafter: new DrafterAgent(llm),
-    judge: new JudgeAgent(llm),
-    repair: new AbstainRepairAgent(),
+    judge: makeJudge(llm),
+    repair: makeRepair(llm),
   });
 
   const answers: AnswerOutcome[] = [];
@@ -105,6 +102,8 @@ async function main() {
   const html = renderProofPage({
     candidate: { login: GITHUB_LOGIN, profileUrl: `https://github.com/${GITHUB_LOGIN}` },
     generatedAt: new Date().toISOString().slice(0, 10),
+    ownershipVerified: collected.ownershipVerified,
+    warnings: [...collected.warnings, ...relevanceWarnings],
     ledger,
     answers,
     trust,

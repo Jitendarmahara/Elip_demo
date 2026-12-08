@@ -121,4 +121,22 @@ describe('RelevanceAgent', () => {
     const result = await agent.run(request);
     expect(result.rankedClaims[0]!.requirementIds).toEqual(['r1']);
   });
+
+  it('is lenient: a single malformed entry (requirementIds: null) does NOT nuke the fit map', async () => {
+    const agent = new RelevanceAgent(
+      new FakeLlmClient(() =>
+        JSON.stringify({
+          requirements: [{ id: 'r1', text: 'Strong in PostgreSQL' }, { id: 'r2', text: 'Real-time systems' }],
+          rankedClaims: [
+            { skill: 'postgresql', requirementIds: ['r1'] },
+            { skill: 'websocket', requirementIds: null }, // model emitted null instead of []
+          ],
+        }),
+      ),
+    );
+    const result = await agent.run(request);
+    // The good entry survives; the malformed one is coerced to an empty mapping, not thrown.
+    expect(result.rankedClaims.find((c) => c.skill === 'postgresql')?.requirementIds).toEqual(['r1']);
+    expect(result.rankedClaims.find((c) => c.skill === 'websocket')?.requirementIds).toEqual([]);
+  });
 });

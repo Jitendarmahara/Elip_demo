@@ -4,6 +4,10 @@
   "private": true,
   "type": "module",
   "description": "Verified Application — apply with receipts. Trust layer for job applications.",
+  "engines": {
+    "node": ">=20",
+    "pnpm": ">=8"
+  },
   "scripts": {
     "test": "vitest run",
     "test:watch": "vitest",

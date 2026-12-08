@@ -1,14 +1,36 @@
-// Entailment judge agent (tier 3 of the trust gate). Given ONE sentence and the evidence
-// excerpts it cites, decide whether the evidence genuinely SUPPORTS the sentence. This is
-// the layer that catches semantic/entity fabrication the deterministic gate defers — e.g. a
-// sentence naming "Kafka" when no evidence mentions it. It is deliberately CONSERVATIVE:
-// over-abstaining is acceptable, letting a fabrication through is not.
+// Entailment judge (tier 3). Given ONE sentence and its cited evidence, decide whether the
+// evidence genuinely supports it — catching semantic fabrication the gate defers (e.g. a
+// sentence naming "Kafka" when no evidence mentions it). Deliberately conservative: over-
+// abstaining is acceptable, letting a fabrication through is not.
 
 import { LlmAgent } from './Agent';
+import type { LlmClient } from '../llm/client';
 import type { JudgeRequest, JudgeVerdict } from './contracts';
+import { UNTRUSTED_NOTE, fenceUntrusted } from './untrusted';
+
+export type JudgeVote = 'majority' | 'unanimous';
+
+export interface JudgeOptions {
+  /** >1 enables self-consistency voting: the judge is sampled N times. */
+  samples?: number;
+  /** Sampling temperature, used only when samples > 1. */
+  temperature?: number;
+  /** `majority` (default, strict majority) or `unanimous` (maximally conservative). */
+  vote?: JudgeVote;
+}
 
 export class JudgeAgent extends LlmAgent<JudgeRequest, JudgeVerdict> {
   readonly name = 'judge';
+  private readonly samples: number;
+  private readonly temperature: number;
+  private readonly vote: JudgeVote;
+
+  constructor(llm: LlmClient, opts: JudgeOptions = {}) {
+    super(llm);
+    this.samples = Math.max(1, Math.floor(opts.samples ?? 1));
+    this.temperature = opts.temperature ?? 0.4;
+    this.vote = opts.vote ?? 'majority';
+  }
 
   protected readonly systemPrompt = [
     'You are a STRICT entailment checker. You are given ONE sentence and the numbered',
@@ -22,6 +44,8 @@ export class JudgeAgent extends LlmAgent<JudgeRequest, JudgeVerdict> {
     'concrete claim is not backed by the excerpts, it is not supported. When in doubt, answer',
     'false.',
     '',
+    UNTRUSTED_NOTE,
+    '',
     'Respond with ONLY a JSON object of exactly this shape:',
     '{ "supported": boolean, "reason": string }',
     'Keep `reason` to one sentence. Output JSON and nothing else.',
@@ -33,12 +57,43 @@ export class JudgeAgent extends LlmAgent<JudgeRequest, JudgeVerdict> {
         ? input.evidence.map((e, i) => `[${i + 1}] ${e}`).join('\n')
         : '(no evidence provided)';
     return [
-      `Sentence:\n${input.sentence}`,
+      // The sentence under test is also model-adjacent input — fence it too.
+      fenceUntrusted('sentence', input.sentence),
       '',
-      `Evidence excerpts:\n${evidence}`,
+      fenceUntrusted('evidence', evidence),
       '',
       'Does the evidence support the sentence? Reply with the JSON verdict.',
     ].join('\n');
+  }
+
+  // Self-consistency: when samples > 1, sample the judge N times and aggregate by `vote`.
+  // samples === 1 is the base deterministic (temperature 0) behaviour.
+  async run(input: JudgeRequest): Promise<JudgeVerdict> {
+    if (this.samples === 1) return super.run(input);
+
+    const user = this.buildUserMessage(input);
+    const verdicts = await Promise.all(
+      Array.from({ length: this.samples }, async () => {
+        const raw = await this.llm.complete({
+          system: this.systemPrompt,
+          messages: [{ role: 'user', content: user }],
+          temperature: this.temperature,
+          json: true,
+        });
+        return this.parse(raw);
+      }),
+    );
+
+    const supportVotes = verdicts.filter((v) => v.supported).length;
+    const supported =
+      this.vote === 'unanimous'
+        ? supportVotes === this.samples
+        : supportVotes * 2 > this.samples; // strict majority
+
+    const tally = `${supportVotes}/${this.samples} supported (${this.vote})`;
+    const witness =
+      (supported ? verdicts.find((v) => v.supported) : verdicts.find((v) => !v.supported))?.reason ?? '';
+    return { supported, reason: `${tally}: ${witness}` };
   }
 
   protected parse(raw: string): JudgeVerdict {

@@ -1,14 +1,10 @@
-// Relevance agent (R2). ONE job: read a job description, extract its concrete
-// requirements, and rank which of the candidate's verified ledger claims genuinely
-// support each requirement. This is what turns a generic profile into a *fit argument*
-// for THIS specific role — the orchestrator uses the mapping to decide what evidence to
-// lead with, and an unsupported requirement is a visible gap, not something to paper over.
-//
-// It MUST NOT force matches: a claim that does not relate to any requirement maps to the
-// empty list. Honest "no evidence for this" is the product.
+// Relevance agent: read a job description, extract its concrete requirements, and rank which
+// verified ledger claims genuinely support each. It must not force matches — a claim that
+// relates to nothing maps to the empty list. Honest "no evidence for this" is the product.
 
 import { LlmAgent } from './Agent';
 import type { RelevanceRequest, RelevanceResult, JobRequirement } from './contracts';
+import { UNTRUSTED_NOTE, fenceUntrusted } from './untrusted';
 
 export class RelevanceAgent extends LlmAgent<RelevanceRequest, RelevanceResult> {
   readonly name = 'relevance';
@@ -35,18 +31,24 @@ export class RelevanceAgent extends LlmAgent<RelevanceRequest, RelevanceResult> 
     '}',
     'Include one rankedClaims entry per candidate claim, using its exact skill string.',
     'requirementIds must reference ids you defined in requirements. Return valid JSON.',
+    '',
+    UNTRUSTED_NOTE,
   ].join('\n');
+
+  // Headroom so the long JSON object is never truncated into invalid JSON.
+  protected requestOverrides() {
+    return { maxTokens: 4096 };
+  }
 
   protected buildUserMessage(input: RelevanceRequest): string {
     const claims = input.ledger
       .map((c) => `- skill="${c.skill}" | status=${c.displayStatus} | ${c.text}`)
       .join('\n');
     return [
-      'JOB DESCRIPTION:',
-      input.jobDescription.trim(),
+      fenceUntrusted('job description', input.jobDescription.trim()),
       '',
       'CANDIDATE CLAIMS (verified ledger):',
-      claims || '(none)',
+      fenceUntrusted('claims', claims || '(none)'),
       '',
       'Extract the requirements and map each claim to the requirement ids it supports.',
     ].join('\n');
@@ -74,31 +76,20 @@ export class RelevanceAgent extends LlmAgent<RelevanceRequest, RelevanceResult> 
     });
     const requirementIds = new Set(requirements.map((r) => r.id));
 
-    if (!Array.isArray(obj.rankedClaims)) {
-      throw new Error('relevance: `rankedClaims` must be an array');
-    }
+    // `rankedClaims` is a best-effort mapping: be lenient so one malformed entry (e.g.
+    // `requirementIds: null`) doesn't throw away the whole fit map.
     const knownSkills = new Set(input.ledger.map((c) => c.skill));
-    const rankedClaims = obj.rankedClaims
-      .map((entry, i) => {
-        if (typeof entry !== 'object' || entry === null) {
-          throw new Error(`relevance: rankedClaims ${i} is not an object`);
-        }
+    const rankedEntries = Array.isArray(obj.rankedClaims) ? obj.rankedClaims : [];
+    const rankedClaims = rankedEntries
+      .map((entry) => {
+        if (typeof entry !== 'object' || entry === null) return null;
         const rec = entry as Record<string, unknown>;
-        if (typeof rec.skill !== 'string') {
-          throw new Error(`relevance: rankedClaims ${i} must have a string skill`);
-        }
-        if (
-          !Array.isArray(rec.requirementIds) ||
-          !rec.requirementIds.every((id) => typeof id === 'string')
-        ) {
-          throw new Error(`relevance: rankedClaims ${i}.requirementIds must be string[]`);
-        }
-        // Drop ids the model invented that don't correspond to a real requirement.
-        const ids = (rec.requirementIds as string[]).filter((id) => requirementIds.has(id));
+        if (typeof rec.skill !== 'string' || !knownSkills.has(rec.skill)) return null;
+        const idsRaw = Array.isArray(rec.requirementIds) ? rec.requirementIds : [];
+        const ids = idsRaw.filter((id): id is string => typeof id === 'string' && requirementIds.has(id));
         return { skill: rec.skill, requirementIds: ids };
       })
-      // Drop entries for skills not actually in the input ledger.
-      .filter((entry) => knownSkills.has(entry.skill));
+      .filter((e): e is { skill: string; requirementIds: string[] } => e !== null);
 
     return { requirements, rankedClaims };
   }

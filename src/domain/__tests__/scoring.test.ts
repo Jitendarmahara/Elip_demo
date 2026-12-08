@@ -126,6 +126,36 @@ describe('scoreClaim', () => {
   });
 });
 
+describe('anti-gaming: fresh self-only competence cap', () => {
+  const freshRepo = (stars: number, extContributors = 0): Evidence[] => [
+    ev({ kind: 'repo', authorship: 'signed', corroboration: extContributors > 0 ? 'third_party' : 'self',
+      signals: { ageDays: 5, historySpreadDays: 5, hasTests: true, hasCI: true, liveReachable: true, stars, externalContributors: extContributors } }),
+    ev({ kind: 'manifest', authorship: 'signed' }),
+  ];
+
+  it('caps a fresh lone repo with NO stars', () => {
+    const s = scoreClaim(claim('x', freshRepo(0)));
+    expect(s.competenceScore).toBe(0.3);
+    expect(s.reasons.some((r) => /capped/.test(r))).toBe(true);
+  });
+
+  it('a single SELF-star does NOT lift the cap (the bypass fix)', () => {
+    const s = scoreClaim(claim('x', freshRepo(1)));
+    expect(s.competenceScore).toBe(0.3);
+    expect(s.reasons.some((r) => /capped/.test(r))).toBe(true);
+  });
+
+  it('does NOT cap when there is real external corroboration (3+ stars)', () => {
+    const s = scoreClaim(claim('x', freshRepo(3)));
+    expect(s.competenceScore).toBeGreaterThan(0.3);
+  });
+
+  it('does NOT cap when there are external contributors', () => {
+    const s = scoreClaim(claim('x', freshRepo(0, 2)));
+    expect(s.competenceScore).toBeGreaterThan(0.3);
+  });
+});
+
 describe('buildLedger', () => {
   it('scores a batch of claims', () => {
     const ledger = buildLedger([

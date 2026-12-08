@@ -55,4 +55,49 @@ describe('JudgeAgent', () => {
 
     await expect(agent.run(req)).rejects.toThrow(/reason/);
   });
+
+  describe('self-consistency ensemble', () => {
+    // A fake that returns a scripted sequence of verdicts across successive calls.
+    const sequenceLlm = (verdicts: Array<{ supported: boolean; reason: string }>) => {
+      let i = 0;
+      return new FakeLlmClient(() => JSON.stringify(verdicts[Math.min(i++, verdicts.length - 1)]));
+    };
+
+    it('MAJORITY vote (default): supported when most samples agree, despite one dissent', async () => {
+      const llm = sequenceLlm([
+        { supported: true, reason: 'ok' },
+        { supported: false, reason: 'one model was unsure' },
+        { supported: true, reason: 'ok' },
+      ]);
+      const verdict = await new JudgeAgent(llm, { samples: 3 }).run(req);
+      expect(verdict.supported).toBe(true); // 2/3
+      expect(verdict.reason).toMatch(/2\/3 supported \(majority\)/);
+    });
+
+    it('MAJORITY vote: unsupported when most samples reject', async () => {
+      const llm = sequenceLlm([
+        { supported: true, reason: 'ok' },
+        { supported: false, reason: 'not present' },
+        { supported: false, reason: 'not present' },
+      ]);
+      const verdict = await new JudgeAgent(llm, { samples: 3 }).run(req);
+      expect(verdict.supported).toBe(false); // 1/3
+    });
+
+    it('UNANIMOUS vote: a single dissent blocks (maximally conservative)', async () => {
+      const llm = sequenceLlm([
+        { supported: true, reason: 'ok' },
+        { supported: false, reason: 'the tech is not present' },
+        { supported: true, reason: 'ok' },
+      ]);
+      const verdict = await new JudgeAgent(llm, { samples: 3, vote: 'unanimous' }).run(req);
+      expect(verdict.supported).toBe(false);
+    });
+
+    it('samples === 1 behaves exactly like the base judge', async () => {
+      const llm = new FakeLlmClient(() => JSON.stringify({ supported: true, reason: 'single' }));
+      const verdict = await new JudgeAgent(llm, { samples: 1 }).run(req);
+      expect(verdict).toEqual({ supported: true, reason: 'single' });
+    });
+  });
 });

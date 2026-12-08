@@ -1,6 +1,6 @@
-// Provider-agnostic LLM client. DeepSeek is OpenAI-compatible, but nothing above this
-// file knows that — agents depend on the LlmClient interface, so the provider is swappable
-// and agents are unit-testable with a fake (no network, deterministic, free).
+// Provider-agnostic LLM client. DeepSeek is OpenAI-compatible, but nothing above this file
+// knows that — agents depend on the LlmClient interface, so the provider is swappable and
+// agents are unit-testable with a fake.
 
 export type LlmRole = 'system' | 'user' | 'assistant';
 
@@ -12,9 +12,9 @@ export interface LlmMessage {
 export interface LlmRequest {
   system?: string;
   messages: LlmMessage[];
-  temperature?: number; // default 0 — we want reproducible outputs for a trust product
+  temperature?: number; // default 0 — reproducible outputs for a trust product
   maxTokens?: number;
-  json?: boolean; // ask the provider for a JSON object back
+  json?: boolean;
 }
 
 export interface LlmClient {
@@ -26,6 +26,10 @@ export interface DeepSeekConfig {
   apiKey: string;
   baseUrl?: string;
   model?: string;
+}
+
+function backoff(attempt: number): Promise<void> {
+  return new Promise((r) => setTimeout(r, 400 * 2 ** (attempt - 1)));
 }
 
 export class DeepSeekClient implements LlmClient {
@@ -49,27 +53,43 @@ export class DeepSeekClient implements LlmClient {
       model: this.model,
       messages,
       temperature: req.temperature ?? 0,
-      max_tokens: req.maxTokens ?? 1024,
+      max_tokens: req.maxTokens ?? 2048,
       ...(req.json ? { response_format: { type: 'json_object' } } : {}),
     };
 
-    const res = await fetch(`${this.baseUrl}/chat/completions`, {
-      method: 'POST',
-      headers: {
-        Authorization: `Bearer ${this.apiKey}`,
-        'Content-Type': 'application/json',
-      },
-      body: JSON.stringify(body),
-      signal: AbortSignal.timeout(60_000),
-    });
+    // Bounded retry: only transient failures (429/5xx, retryable network errors) are retried.
+    // A non-transient status (401/403/400) and a request timeout fail fast.
+    const maxAttempts = 3;
+    let lastErr: unknown;
+    for (let attempt = 1; attempt <= maxAttempts; attempt++) {
+      let res: Response | undefined;
+      try {
+        res = await fetch(`${this.baseUrl}/chat/completions`, {
+          method: 'POST',
+          headers: { Authorization: `Bearer ${this.apiKey}`, 'Content-Type': 'application/json' },
+          body: JSON.stringify(body),
+          signal: AbortSignal.timeout(60_000),
+        });
+      } catch (e) {
+        lastErr = e;
+        const isTimeout = e instanceof Error && (e.name === 'TimeoutError' || e.name === 'AbortError');
+        if (isTimeout || attempt === maxAttempts) throw e;
+        await backoff(attempt);
+        continue;
+      }
 
-    if (!res.ok) {
-      throw new Error(`LLM request failed: ${res.status} ${await res.text().catch(() => '')}`);
+      if (res.ok) {
+        const data = (await res.json()) as { choices?: Array<{ message?: { content?: string } }> };
+        return data.choices?.[0]?.message?.content ?? '';
+      }
+
+      const transient = res.status === 429 || res.status >= 500;
+      const detail = await res.text().catch(() => '');
+      lastErr = new Error(`LLM request failed: ${res.status} ${detail}`);
+      if (!transient || attempt === maxAttempts) throw lastErr;
+      await backoff(attempt);
     }
-    const data = (await res.json()) as {
-      choices?: Array<{ message?: { content?: string } }>;
-    };
-    return data.choices?.[0]?.message?.content ?? '';
+    throw lastErr instanceof Error ? lastErr : new Error('LLM request failed');
   }
 }
 

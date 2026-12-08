@@ -20,6 +20,11 @@ const drafterReturning = (answer: DraftAnswer): DrafterAgent => ({
   run: async () => answer,
 });
 const judgeReturning = (v: JudgeVerdict): JudgeAgent => ({ name: 'fake-judge', run: async () => v });
+// A judge that returns a scripted sequence across successive calls (last value sticks).
+const judgeSequence = (vs: JudgeVerdict[]): JudgeAgent => {
+  let i = 0;
+  return { name: 'seq-judge', run: async () => vs[Math.min(i++, vs.length - 1)]! };
+};
 const repairReturning = (o: RepairOutcome): RepairAgent => ({ name: 'fake-repair', run: async () => o });
 
 const neverCalled = <T>(label: string): T =>
@@ -108,5 +113,106 @@ describe('Orchestrator', () => {
     });
     const r = await orch.answerQuestion('q', ledger);
     expect(r.status).toBe('abstained');
+  });
+
+  it('RE-JUDGES a revision: a revised sentence that needs entailment is not shipped on faith', async () => {
+    // First draft is judged UNSUPPORTED -> repair revises -> the revision ALSO needs
+    // entailment and must be judged again (2nd call) before it can ship.
+    const draft: DraftAnswer = {
+      question: 'q',
+      sentences: [{ text: 'I built it over WebSocket.', citations: ['perpetual'] }],
+    };
+    const revised: DraftAnswer = {
+      question: 'q',
+      sentences: [{ text: 'I built a real-time exchange over WebSocket.', citations: ['perpetual'] }],
+    };
+    const orch = new Orchestrator({
+      drafter: drafterReturning(draft),
+      judge: judgeSequence([
+        { supported: false, reason: 'too vague' }, // first draft rejected
+        { supported: true, reason: 'ok' }, // revision judged and accepted
+      ]),
+      repair: repairReturning({ action: 'revised', answer: revised }),
+    });
+    const r = await orch.answerQuestion('q', ledger);
+    expect(r.status).toBe('answered');
+    expect(r.answer).toBe(revised);
+    // The revision WAS re-judged (two judge events), closing the "shipped unjudged" hole.
+    expect(r.events.filter((e) => e.startsWith('judge(')).length).toBe(2);
+  });
+
+  it('abstains when a re-judged revision is STILL unsupported (no infinite repair loop)', async () => {
+    const draft: DraftAnswer = {
+      question: 'q',
+      sentences: [{ text: 'I built it over WebSocket.', citations: ['perpetual'] }],
+    };
+    const revised: DraftAnswer = {
+      question: 'q',
+      sentences: [{ text: 'I also used WebSocket heavily.', citations: ['perpetual'] }],
+    };
+    const orch = new Orchestrator({
+      drafter: drafterReturning(draft),
+      judge: judgeSequence([{ supported: false, reason: 'no' }]), // every judgment rejects
+      repair: repairReturning({ action: 'revised', answer: revised }),
+    });
+    const r = await orch.answerQuestion('q', ledger);
+    expect(r.status).toBe('abstained');
+  });
+
+  it('hands the judge the SAME corpus the gate grounded against (incl. skill + category)', async () => {
+    const draft: DraftAnswer = {
+      question: 'q',
+      sentences: [{ text: 'I built a system handling 10k orders per second over WebSocket.', citations: ['perpetual'] }],
+    };
+    let seenEvidence: string[] = [];
+    const capturingJudge: JudgeAgent = {
+      name: 'capture-judge',
+      run: async (req) => { seenEvidence = req.evidence; return { supported: true, reason: 'ok' }; },
+    };
+    const orch = new Orchestrator({
+      drafter: drafterReturning(draft),
+      judge: capturingJudge,
+      repair: neverCalled<RepairAgent>('repair'),
+    });
+    await orch.answerQuestion('q', ledger);
+    const joined = seenEvidence.join(' ');
+    // skill ("perpetual") and category ("project") are part of the grounding corpus and must
+    // be visible to the judge — not just claim.text + excerpts.
+    expect(joined).toContain('perpetual');
+    expect(joined).toContain('project');
+  });
+
+  it('FAIL-SAFE: a drafter error abstains instead of crashing', async () => {
+    const throwingDrafter: DrafterAgent = {
+      name: 'boom-drafter',
+      run: async () => { throw new Error('bad JSON from model'); },
+    };
+    const orch = new Orchestrator({
+      drafter: throwingDrafter,
+      judge: neverCalled<JudgeAgent>('judge'),
+      repair: neverCalled<RepairAgent>('repair'),
+    });
+    const r = await orch.answerQuestion('q', ledger);
+    expect(r.status).toBe('abstained');
+    expect(r.events.join(' ')).toMatch(/drafter: ERROR/);
+  });
+
+  it('FAIL-SAFE: a judge error is treated as UNSUPPORTED (never ships on an error)', async () => {
+    const draft: DraftAnswer = {
+      question: 'q',
+      sentences: [{ text: 'I built a system handling 10k orders per second over WebSocket.', citations: ['perpetual'] }],
+    };
+    const throwingJudge: JudgeAgent = {
+      name: 'boom-judge',
+      run: async () => { throw new Error('judge API down'); },
+    };
+    const orch = new Orchestrator({
+      drafter: drafterReturning(draft),
+      judge: throwingJudge,
+      repair: repairReturning({ action: 'abstain', ask: 'please add detail' }),
+    });
+    const r = await orch.answerQuestion('q', ledger);
+    expect(r.status).toBe('abstained'); // error -> unsupported -> repair -> abstain
+    expect(r.events.join(' ')).toMatch(/judge.*ERROR -> treated unsupported/);
   });
 });

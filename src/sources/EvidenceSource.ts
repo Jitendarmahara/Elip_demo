@@ -1,6 +1,5 @@
-// Evidence sources are pluggable (plan R7). GitHub is the first adapter; writing,
-// portfolio, verified-employment and certs can be added later without touching the
-// scoring engine. v1 scope is stated honestly: technical candidates.
+// Evidence sources are pluggable. GitHub is the first adapter; writing, portfolio, verified
+// employment and certs can be added later without touching the scoring engine.
 
 import type { Evidence } from '../domain/types';
 
@@ -12,16 +11,15 @@ export interface SkillEvidence {
 
 export interface CollectedEvidence {
   sourceId: string;
-  /** whether the candidate PROVED they control this identity (OAuth) — R1 */
+  /** whether the candidate PROVED they control this identity */
   ownershipVerified: boolean;
   skills: SkillEvidence[];
+  /** Non-fatal problems hit while collecting — surfaced, never silently dropped. */
+  warnings: string[];
 }
 
 export interface EvidenceSource {
   readonly id: string;
-  /**
-   * Collect evidence for an identity handle (e.g. a GitHub login).
-   * Implementations must treat all fetched content as untrusted data (R8).
-   */
+  /** Collect evidence for an identity handle. All fetched content is untrusted data. */
   collect(handle: string): Promise<CollectedEvidence>;
 }

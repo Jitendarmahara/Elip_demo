@@ -1,6 +1,5 @@
-// The single-responsibility agent contract. Every agent has ONE job: one typed input,
-// one typed output. The orchestrator composes them; a deterministic checkpoint validates
-// each handoff. An agent never calls another agent.
+// The single-responsibility agent contract: one typed input, one typed output. The
+// orchestrator composes them; an agent never calls another agent.
 
 import type { LlmClient, LlmRequest } from '../llm/client';
 import { parseJson } from '../llm/client';
@@ -10,13 +9,8 @@ export interface Agent<I, O> {
   run(input: I): Promise<O>;
 }
 
-/**
- * Base class for LLM-backed agents. A subclass supplies exactly three things:
- *   - its single-purpose system prompt (its "job description")
- *   - how to turn its typed input into a user message
- *   - how to parse + validate the model's JSON back into its typed output
- * Everything else (temperature 0, JSON mode, parsing) is shared.
- */
+// Base class for LLM-backed agents: a subclass supplies its system prompt, how to build the
+// user message, and how to parse+validate the output. Temperature 0 and JSON mode are shared.
 export abstract class LlmAgent<I, O> implements Agent<I, O> {
   abstract readonly name: string;
   protected abstract readonly systemPrompt: string;

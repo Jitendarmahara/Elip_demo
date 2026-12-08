@@ -45,6 +45,7 @@ const abstained: AnswerOutcome = {
 const base: ProofInput = {
   candidate: { login: 'octocat', profileUrl: 'https://github.com/octocat' },
   generatedAt: '2026-12-08',
+  ownershipVerified: true,
   ledger,
   answers: [answered, abstained],
 };
@@ -143,5 +144,21 @@ describe('proof page renderer', () => {
     const html = renderProofPage(base);
     expect(html).not.toContain('class="fit"');
     expect(html).not.toContain('Applying for');
+  });
+
+  it('surfaces unproven ownership and collection warnings instead of faking completeness', () => {
+    const html = renderProofPage({
+      ...base,
+      ownershipVerified: false,
+      warnings: ['Could not fully scan "flaky-repo": API timeout'],
+    });
+    expect(html).toContain('class="integrity"');
+    expect(html).toContain('Account ownership not proven');
+    expect(html).toContain('Could not fully scan');
+  });
+
+  it('hides the integrity banner when ownership is proven and nothing failed', () => {
+    const html = renderProofPage({ ...base, ownershipVerified: true, warnings: [] });
+    expect(html).not.toContain('class="integrity"');
   });
 });

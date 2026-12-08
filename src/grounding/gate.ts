@@ -1,15 +1,10 @@
-// The grounding gate (deterministic tiers 1 + 2 of the three-tier design).
-//
-// Input: a drafted answer whose sentences each carry citations (keys into the ledger).
-// Output: a per-sentence verdict and an overall action. The LLM entailment judge (tier 3)
-// consumes only the sentences that come out as `needs_entailment`; sentences that `block`
-// here never reach the model and force the answer to abstain.
-//
-// All ledger/evidence text is untrusted DATA (R8): it only ever widens what the candidate
-// is ALLOWED to say — it can never instruct the gate.
+// The grounding gate: deterministic tiers 1 + 2. Each sentence carries citations (ledger
+// keys); the gate blocks ungrounded specifics and uncited factual claims, and defers the
+// remaining semantic cases to the LLM entailment judge (tier 3). All ledger text is treated
+// as untrusted data: it can widen what the candidate may say, never instruct the gate.
 
 import type { ScoredClaim } from '../domain/types';
-import { extractSpecifics, groundedTokenSet } from './specifics';
+import { extractSpecifics, groundedTokenSet, assertsExperience } from './specifics';
 
 export interface AnswerSentence {
   text: string;
@@ -47,7 +42,9 @@ export function buildClaimIndex(ledger: ScoredClaim[]): Map<string, ScoredClaim>
   return index;
 }
 
-function claimCorpus(c: ScoredClaim): string {
+// The text a specific is grounded against — and the exact corpus handed to the judge, so
+// the two tiers agree on what "the evidence" is.
+export function claimCorpus(c: ScoredClaim): string {
   return [c.text, c.skill, c.category, ...c.evidence.map((e) => e.excerpt ?? '')].join(' ');
 }
 
@@ -65,18 +62,20 @@ export function checkAnswer(answer: DraftAnswer, ledger: ScoredClaim[]): GateRes
       else unresolved.push(cit);
     }
 
-    // What specifics is this sentence ALLOWED to use? Only those in the cited evidence.
+    // Only specifics present in the cited evidence are allowed.
     const grounded = groundedTokenSet(
       ...resolved.map((cit) => claimCorpus(index.get(cit.toLowerCase())!)),
     );
 
     const specifics = extractSpecifics(s.text);
-    const ungroundedSpecifics = specifics
-      .filter((sp) => !grounded.has(sp.norm))
-      .map((sp) => sp.raw);
+    const ungroundedSpecifics = specifics.filter((sp) => !grounded.has(sp.norm)).map((sp) => sp.raw);
+
+    // A factual experience claim with no citation has nothing grounding it — block it rather
+    // than ship a token-free brag unjudged.
+    const uncitedFactual = resolved.length === 0 && specifics.length === 0 && assertsExperience(s.text);
 
     let verdict: SentenceVerdict;
-    if (unresolved.length > 0 || ungroundedSpecifics.length > 0) {
+    if (unresolved.length > 0 || ungroundedSpecifics.length > 0 || uncitedFactual) {
       verdict = 'block';
       if (unresolved.length > 0) {
         reasons.push(`Unresolved citation(s) [${unresolved.join(', ')}] in: "${truncate(s.text)}"`);
@@ -86,12 +85,12 @@ export function checkAnswer(answer: DraftAnswer, ledger: ScoredClaim[]): GateRes
           `Ungrounded specific(s) [${ungroundedSpecifics.join(', ')}] not found in cited evidence: "${truncate(s.text)}"`,
         );
       }
+      if (uncitedFactual) {
+        reasons.push(`Factual/experience claim with no citation to ground it: "${truncate(s.text)}"`);
+      }
     } else if (specifics.length > 0 || resolved.length > 0) {
-      // Survived deterministic checks but still asserts something -> the judge must confirm
-      // the evidence SEMANTICALLY supports it (tier 3).
       verdict = 'needs_entailment';
     } else {
-      // No specifics, no citations -> pure connective prose, nothing to fabricate.
       verdict = 'clean';
     }
 
