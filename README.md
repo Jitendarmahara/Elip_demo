@@ -192,8 +192,9 @@ src/
   fit/           requirement → evidence coverage (the role fit map)
   eval/          fixtures, metrics, harness, and the CI trust gates
   proof/         the employer-facing proof-page renderer
-scripts/         buildLedger · smoke · e2e (pipeline) · eval · proof
-data/            elip-jd.md — the real role input
+scripts/         buildLedger · smoke · e2e (pipeline) · eval · proof · serve (live web)
+web/             the live console (index.html) served by `pnpm serve`
+data/jobs/       selectable role inputs (elip-intern.md — the real Elip role)
 PLAN.md          how I'd productionize this (R1–R10): OAuth ownership, external-PR
                  detection, injection safety, outcome instrumentation, and more
 ```
@@ -208,6 +209,11 @@ PLAN.md          how I'd productionize this (R1–R10): OAuth ownership, externa
   legitimately earn `proven`.
 - A meaningful-skill filter (so `CSS`/`HTML`/`Dockerfile` don't surface as headline skills)
   is a known, small follow-up.
+- The scan is **tiered**: all eligible repos get a dependency-manifest parse (this is what
+  surfaces PostgreSQL/SQL/ML that GitHub's language detector misses — a `pg` dependency is
+  real, re-checkable evidence), while only the top `WARRANT_DEEP_REPOS` get the deep
+  commit/contributor/CI scan that can reach `proven`. Caps are tunable via `WARRANT_SCAN_REPOS`
+  and `WARRANT_DEEP_REPOS`.
 - The entailment eval set is still **small (9 cases)**: it proves 100% fabrication-catch
   (incl. injection) but is too small to put a tight confidence bound on true-claim recall.
   The next step is a larger, held-out adversarial corpus — the self-consistency ensemble
@@ -215,9 +221,10 @@ PLAN.md          how I'd productionize this (R1–R10): OAuth ownership, externa
 - **Collection is best-effort but no longer silent**: a repo that fails to scan, or an
   unproven-ownership run, is surfaced as a warning in the CLI and on the proof page rather
   than quietly producing a thinner ledger.
-- `data/elip-jd.md` is a faithful but **condensed** capture of the real posting (YC blocks
-  verbatim copying); its source URL and provenance are noted in the file, and it's the only
-  role input — paste the verbatim text to make it exact.
+- `data/jobs/elip-intern.md` is a faithful but **condensed** capture of the real posting (YC
+  blocks verbatim copying); its source URL and provenance are noted in the file. Drop another
+  `.md` in `data/jobs/` to add a selectable role, or paste a posting into the live console's
+  custom field to match against any role.
 
 ## Setup
 
