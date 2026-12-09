@@ -16,7 +16,8 @@
     "smoke": "tsx scripts/llmSmoke.ts",
     "e2e": "tsx scripts/pipeline.ts",
     "eval": "tsx scripts/eval.ts",
-    "proof": "tsx scripts/proof.ts"
+    "proof": "tsx scripts/proof.ts",
+    "serve": "tsx scripts/server.ts"
   },
   "dependencies": {
     "@octokit/rest": "^21.0.2"

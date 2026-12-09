@@ -40,7 +40,7 @@ async function main() {
     process.exit(1);
   }
 
-  const jdPath = resolve('data/elip-jd.md');
+  const jdPath = resolve('data/jobs/elip-intern.md');
   let jobDescription: string;
   try {
     jobDescription = readFileSync(jdPath, 'utf8');

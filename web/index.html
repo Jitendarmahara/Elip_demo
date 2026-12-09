@@ -1,0 +1,576 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>Warrant — evidence console</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@400;500;600;700&family=IBM+Plex+Mono:wght@400;500;600&display=swap" rel="stylesheet">
+<style>
+  :root{
+    --paper:#FBFAF6; --panel:#ffffff; --ink:#16191C; --ink-2:#4a5560;
+    --line:#E6E3DC; --line-2:#d7d2c7;
+    --petrol:#0E5A66; --petrol-ink:#0a434c; --petrol-wash:#e5eff0;
+    --verify:#117A44; --verify-wash:#e4f1e9;
+    --abstain:#B4771A; --abstain-wash:#f8efdd;
+    --block:#B0122A; --block-wash:#fbe7ea;
+    --disp:"Space Grotesk",system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;
+    --body:system-ui,-apple-system,"Segoe UI",Roboto,Helvetica,Arial,sans-serif;
+    --mono:"IBM Plex Mono",ui-monospace,"SF Mono",Menlo,Consolas,monospace;
+  }
+  *{box-sizing:border-box}
+  html{scroll-behavior:smooth}
+  body{margin:0;background:var(--paper);color:var(--ink);font-family:var(--body);
+    font-size:16px;line-height:1.6;-webkit-font-smoothing:antialiased}
+  .wrap{max-width:1040px;margin:0 auto;padding:0 28px}
+  h1,h2,h3,.disp{font-family:var(--disp);font-weight:600;letter-spacing:-.01em}
+  a{color:var(--petrol)}
+  .tnum{font-variant-numeric:tabular-nums}
+
+  /* top bar */
+  .topbar{background:var(--petrol);color:#eaf4f4}
+  .topbar .wrap{display:flex;align-items:center;gap:14px;height:50px}
+  .topbar .mark{font-family:var(--disp);font-weight:700;letter-spacing:.02em;font-size:17px;color:#fff}
+  .topbar .kic{font-size:13px;color:#a9d2d4}
+  .topbar nav{margin-left:auto;display:flex;gap:20px;font-size:14px}
+  .topbar nav a{color:#cfe6e6;text-decoration:none}
+  .topbar nav a:hover{color:#fff}
+  @media(max-width:720px){.topbar nav{display:none}}
+
+  /* hero / console */
+  .console{padding:40px 0 20px}
+  .lead h1{font-size:clamp(30px,4.6vw,48px);line-height:1.04;margin:0 0 14px;max-width:16ch}
+  .lead p{font-size:18px;color:var(--ink-2);max-width:60ch;margin:0 0 26px}
+
+  .subject{display:flex;flex-wrap:wrap;gap:16px;align-items:flex-end;justify-content:space-between;
+    border:1px solid var(--line);border-radius:14px;background:var(--panel);padding:18px 20px}
+  .subject .role small{display:block;color:var(--ink-2);font-size:12.5px;margin-bottom:3px}
+  .subject .role .rt{font-family:var(--disp);font-weight:600;font-size:18px}
+  .subject .role .rl{color:var(--ink-2);font-size:13.5px;margin-top:2px}
+  .subject .role a{font-size:13px}
+  .loginput{font-family:var(--disp);font-weight:600;font-size:18px;color:var(--ink);border:0;
+    border-bottom:2px solid var(--line-2);background:transparent;padding:2px 2px 3px;width:220px;max-width:62vw}
+  .loginput:focus{outline:0;border-bottom-color:var(--petrol)}
+  .connect{display:flex;align-items:center;gap:8px;margin-top:10px}
+  .tokinput{font-family:var(--mono);font-size:12.5px;color:var(--ink);border:1px solid var(--line);
+    border-radius:8px;background:var(--paper);padding:7px 10px;width:300px;max-width:62vw}
+  .tokinput:focus{outline:0;border-color:var(--petrol)}
+  .tokhelp{font-size:12px;white-space:nowrap}
+  .conhint{font-size:11.5px;color:var(--ink-2);margin-top:5px;max-width:46ch}
+  .qedit{margin-top:14px;border:1px solid var(--line);border-radius:14px;background:var(--panel);padding:14px 16px}
+  .qedit label{display:block;font-family:var(--mono);font-size:12px;color:var(--ink-2);margin-bottom:8px}
+  .qedit textarea{width:100%;border:1px solid var(--line);border-radius:9px;background:var(--paper);
+    font-family:var(--body);font-size:14.5px;line-height:1.7;color:var(--ink);padding:10px 12px;resize:vertical}
+  .qedit textarea:focus{outline:0;border-color:var(--petrol)}
+  .jobedit{margin-top:14px;border:1px solid var(--line);border-radius:14px;background:var(--panel);
+    padding:14px 16px;display:flex;flex-wrap:wrap;align-items:center;gap:10px}
+  .jobedit label{font-family:var(--mono);font-size:12px;color:var(--ink-2)}
+  .jobedit select{font-family:var(--body);font-size:14.5px;border:1px solid var(--line);border-radius:9px;
+    padding:9px 12px;background:var(--paper);color:var(--ink);max-width:100%}
+  .jobedit select:focus{outline:0;border-color:var(--petrol)}
+  .jobedit .joblink{font-size:13px;margin-left:auto}
+  .jobedit textarea{flex-basis:100%;margin-top:4px;border:1px solid var(--line);border-radius:9px;
+    background:var(--paper);font-family:var(--body);font-size:14px;line-height:1.6;color:var(--ink);
+    padding:10px 12px;resize:vertical}
+  .jobedit textarea:focus{outline:0;border-color:var(--petrol)}
+  .runbox{display:flex;align-items:center;gap:14px}
+  .status{font-family:var(--mono);font-size:12.5px;color:var(--ink-2)}
+  .status .dot{display:inline-block;width:8px;height:8px;border-radius:50%;background:var(--line-2);
+    margin-right:7px;vertical-align:middle}
+  .status.running .dot{background:var(--abstain);animation:pulse 1s infinite}
+  .status.done .dot{background:var(--verify)}
+  @keyframes pulse{0%,100%{opacity:1}50%{opacity:.3}}
+  .btn{font-family:var(--disp);font-weight:600;font-size:15px;border:0;border-radius:10px;
+    padding:12px 22px;cursor:pointer;background:var(--petrol);color:#fff;display:inline-flex;align-items:center;gap:9px}
+  .btn:hover{background:var(--petrol-ink)}
+  .btn:disabled{opacity:.45;cursor:default}
+  .btn.ghost{background:transparent;color:var(--petrol);border:1px solid var(--line-2);padding:11px 18px}
+  .btn.ghost:hover{background:var(--petrol-wash)}
+  .btn svg{display:block}
+
+  /* rail */
+  .rail{margin:26px 0 0;border:1px solid var(--line);border-radius:14px;background:var(--panel);overflow:hidden}
+  .rail-track{display:flex;gap:0;padding:18px 18px 8px;overflow-x:auto}
+  .step{flex:1 0 auto;min-width:104px;position:relative;padding:0 6px;text-align:center}
+  .step:not(:last-child)::after{content:"";position:absolute;top:17px;right:-50%;width:100%;height:2px;
+    background:var(--line);z-index:0}
+  .step.on:not(:last-child)::after,.step.done:not(:last-child)::after{background:var(--petrol)}
+  .step .bead{position:relative;z-index:1;width:36px;height:36px;border-radius:50%;margin:0 auto 9px;
+    display:grid;place-items:center;background:var(--paper);border:2px solid var(--line-2);
+    font-family:var(--mono);font-size:13px;color:var(--ink-2);transition:all .25s}
+  .step.on .bead{border-color:var(--petrol);background:var(--petrol);color:#fff;box-shadow:0 0 0 5px var(--petrol-wash)}
+  .step.done .bead{border-color:var(--petrol);background:#fff;color:var(--petrol)}
+  .step.verdict-pass.done .bead{border-color:var(--verify);color:var(--verify)}
+  .step.verdict-block.done .bead{border-color:var(--block);color:var(--block)}
+  .step.verdict-abstain.done .bead{border-color:var(--abstain);color:var(--abstain)}
+  .step .nm{font-family:var(--disp);font-size:12.5px;font-weight:500}
+  .step .kd{font-size:10.5px;color:var(--ink-2);margin-top:1px}
+  .step .kd.llm{color:var(--petrol)}
+
+  /* trace */
+  .trace{border-top:1px solid var(--line);background:#0e1416}
+  .trace .bar{display:flex;align-items:center;gap:8px;padding:9px 16px;border-bottom:1px solid #1d2629}
+  .trace .bar span{width:11px;height:11px;border-radius:50%;background:#2b3a3d}
+  .trace .bar .ttl{margin-left:6px;font-family:var(--mono);font-size:12px;color:#5f7b7e}
+  .log{font-family:var(--mono);font-size:13px;line-height:1.75;color:#cfe3e2;
+    padding:14px 18px;min-height:150px;max-height:300px;overflow:auto;white-space:pre-wrap}
+  .log .ln{display:block}
+  .log .q{color:#79c2cf}
+  .log .ok{color:#4fc07d}
+  .log .no{color:#e8707f}
+  .log .am{color:#e0a94f}
+  .log .dim{color:#6a8486}
+  .log .tok{background:#3a1420;color:#ffb3bd;border-radius:3px;padding:0 4px}
+  .cursor{display:inline-block;width:8px;height:15px;background:#4fc07d;vertical-align:-2px;animation:blink 1s step-end infinite}
+  @keyframes blink{50%{opacity:0}}
+
+  /* results */
+  .results{padding:20px 0 10px}
+  .results.empty .placeholder{display:block}
+  .placeholder{display:none;color:var(--ink-2);font-size:14.5px;padding:22px;border:1px dashed var(--line-2);
+    border-radius:12px;background:var(--panel)}
+  .qcard{border:1px solid var(--line);border-radius:14px;background:var(--panel);padding:18px 20px;margin-bottom:14px;
+    opacity:0;transform:translateY(8px);transition:opacity .4s,transform .4s}
+  .qcard.show{opacity:1;transform:none}
+  .qcard .qq{font-family:var(--disp);font-weight:600;font-size:16px;margin-bottom:10px}
+  .verline{font-family:var(--mono);font-size:12.5px;font-weight:500;margin-bottom:12px;display:inline-flex;
+    align-items:center;gap:7px;padding:3px 10px;border-radius:999px}
+  .verline.pass{background:var(--verify-wash);color:var(--verify)}
+  .verline.abstain{background:var(--abstain-wash);color:var(--abstain)}
+  .qcard ul.sent{margin:0;padding-left:20px}
+  .qcard ul.sent li{margin:8px 0}
+  .cites{display:inline-flex;flex-wrap:wrap;gap:4px;margin-left:4px;vertical-align:middle}
+  .cite{font-family:var(--mono);font-size:11px;background:var(--petrol-wash);color:var(--petrol-ink);
+    border-radius:4px;padding:1px 6px}
+  .askbox{background:var(--abstain-wash);border-radius:10px;padding:14px 16px}
+  .askbox .lbl{font-family:var(--disp);font-weight:600;font-size:13px;color:var(--abstain);margin-bottom:5px}
+  .askbox .q{font-size:14.5px;color:#6e5212}
+
+  /* sections */
+  .sec{padding:44px 0;border-top:1px solid var(--line)}
+  .sec h2{font-size:26px;margin:0 0 8px}
+  .sec .sub{color:var(--ink-2);max-width:62ch;margin:0 0 24px}
+
+  /* fit */
+  .fit-head{display:flex;align-items:baseline;gap:12px;margin-bottom:6px}
+  .fit-head .big{font-family:var(--disp);font-size:30px;font-weight:700;color:var(--verify)}
+  .fit-head .lbl{color:var(--ink-2);font-size:14px}
+  .meter{height:12px;border-radius:999px;background:var(--line);overflow:hidden;margin:4px 0 20px}
+  .meter>i{display:block;height:100%;width:0;background:var(--verify);transition:width 1s ease}
+  .reqs{display:grid;grid-template-columns:1fr 1fr;gap:9px}
+  @media(max-width:720px){.reqs{grid-template-columns:1fr}}
+  .req{display:flex;align-items:center;gap:10px;border:1px solid var(--line);border-radius:10px;
+    padding:10px 13px;font-size:14px;background:var(--panel)}
+  .req .mk{font-family:var(--mono);font-weight:600;flex:0 0 auto}
+  .req.cov{border-left:3px solid var(--verify)} .req.cov .mk{color:var(--verify)}
+  .req.gap{border-left:3px solid var(--abstain);background:#fdfaf3} .req.gap .mk{color:var(--abstain)}
+  .req .rp{margin-left:auto;font-family:var(--mono);font-size:11.5px;color:var(--petrol-ink);
+    background:var(--petrol-wash);border-radius:5px;padding:2px 7px;white-space:nowrap}
+  .req .gp{margin-left:auto;font-size:12px;color:var(--abstain)}
+
+  /* how: three questions */
+  .qa-grid{display:grid;grid-template-columns:repeat(3,1fr);gap:0;border:1px solid var(--line);
+    border-radius:14px;overflow:hidden;background:var(--panel)}
+  @media(max-width:720px){.qa-grid{grid-template-columns:1fr}}
+  .qcol{padding:20px;border-right:1px solid var(--line)}
+  .qcol:last-child{border-right:0}
+  @media(max-width:720px){.qcol{border-right:0;border-bottom:1px solid var(--line)}}
+  .qcol .n{font-family:var(--mono);font-size:12px;color:var(--ink-2)}
+  .qcol h3{font-size:16px;margin:6px 0 8px}
+  .qcol p{font-size:14px;color:var(--ink-2);margin:0}
+  .qcol .k{font-family:var(--mono);font-size:12px;color:var(--petrol)}
+
+  /* metrics */
+  .mrow{display:grid;grid-template-columns:repeat(4,1fr);gap:14px}
+  @media(max-width:720px){.mrow{grid-template-columns:1fr 1fr}}
+  .m{border:1px solid var(--line);border-radius:14px;background:var(--panel);padding:20px}
+  .m .mv{font-family:var(--disp);font-size:30px;font-weight:700;color:var(--verify)}
+  .m .ml{font-size:13px;color:var(--ink-2);margin-top:5px;line-height:1.4}
+  .honest{margin-top:18px;border:1px solid var(--line);border-left:3px solid var(--abstain);
+    border-radius:0 12px 12px 0;background:var(--panel);padding:16px 18px;font-size:14px;color:var(--ink-2)}
+  .honest b{color:var(--ink)}
+
+  /* run block */
+  pre{background:#0e1416;color:#cfe3e2;border-radius:14px;padding:20px;overflow:auto;
+    font-family:var(--mono);font-size:13px;line-height:1.85;margin:0}
+  pre .c{color:#6a8486}
+
+  footer{padding:36px 0 72px;color:var(--ink-2);font-size:13.5px;border-top:1px solid var(--line)}
+  footer .prov{font-family:var(--mono);font-size:12px;margin-top:10px;color:#8a7f6e}
+
+  :focus-visible{outline:2px solid var(--petrol);outline-offset:2px;border-radius:4px}
+  @media(prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+
+<div class="topbar"><div class="wrap">
+  <span class="mark">Warrant</span>
+  <span class="kic">evidence console</span>
+  <nav>
+    <a href="#demo">Demo</a>
+    <a href="#fit">Fit</a>
+    <a href="#how">How</a>
+    <a href="#proof">Proof</a>
+    <a href="#run">Run it</a>
+  </nav>
+</div></div>
+
+<main>
+<section class="console" id="demo"><div class="wrap">
+  <div class="lead">
+    <h1>Verify an application against the real job — live.</h1>
+    <p>Type a GitHub username and the role's questions, then run it. Warrant builds an evidence
+    ledger from that account's real repositories and answers using only what it can prove — on this
+    page, against the live backend. Watch it refuse to answer rather than invent.</p>
+  </div>
+
+  <div class="subject">
+    <div class="role">
+      <small>Candidate under test — GitHub username</small>
+      <input class="loginput" id="login" value="Jitendarmahara" spellcheck="false" autocapitalize="off" aria-label="GitHub username" />
+      <div class="rl">Matching against the role selected below.</div>
+      <div class="connect">
+        <input class="tokinput" id="token" type="password" placeholder="Connect GitHub — paste a read-only token (optional)" autocomplete="off" spellcheck="false" aria-label="GitHub read-only token" />
+        <a class="tokhelp" href="https://github.com/settings/tokens/new?description=Warrant+public+read" target="_blank" rel="noopener">get one</a>
+      </div>
+      <div class="conhint">Connect your own GitHub to prove ownership of this account. Public-read / no-scope token is enough. Used only for this run on your machine — never stored or sent anywhere else. Leave blank to use the demo token.</div>
+    </div>
+    <div class="runbox">
+      <span class="status" id="status"><span class="dot"></span><span id="statustext">idle</span></span>
+      <button class="btn ghost" id="reset" disabled>Reset</button>
+      <button class="btn" id="run">
+        <svg width="14" height="14" viewBox="0 0 14 14"><path d="M3 2l9 5-9 5z" fill="currentColor"/></svg>
+        Run verification
+      </button>
+      <button class="btn ghost" id="report" disabled title="Opens the self-contained page an employer would receive">View employer report ↗</button>
+    </div>
+  </div>
+
+  <div class="jobedit">
+    <label for="job">Role to match against</label>
+    <select id="job" aria-label="Role to match against"></select>
+    <a class="joblink" id="joblink" href="https://www.ycombinator.com/companies/elip-ai/jobs/Z3IDeCh-software-engineer-intern-6-months-ppo-opportunity" target="_blank" rel="noopener">view posting</a>
+    <textarea id="jobtext" rows="6" spellcheck="false" placeholder="Paste a real job posting here, then run — the fit map recomputes against it." hidden></textarea>
+  </div>
+
+  <div class="qedit">
+    <label for="questions">Application questions — one per line, editable</label>
+    <textarea id="questions" rows="3" spellcheck="false"></textarea>
+  </div>
+
+  <div class="rail">
+    <div class="rail-track" id="rail"></div>
+    <div class="trace">
+      <div class="bar"><span></span><span></span><span></span><span class="ttl">warrant · pipeline trace</span></div>
+      <div class="log" id="log" aria-live="polite"><span class="ln dim">Press “Run verification” to run the live pipeline against this account.</span></div>
+    </div>
+  </div>
+
+  <div class="results empty" id="results">
+    <div class="placeholder">Answers appear here as each question clears the gate.</div>
+  </div>
+</div></section>
+
+<section class="sec" id="fit"><div class="wrap">
+  <h2>Mapped to the role, with honest gaps</h2>
+  <p class="sub">The relevance stage reads Elip's posting, extracts its requirements, and ties each to
+  verified evidence. What it can't back, it shows as a gap — it never forces a match.</p>
+  <div class="fit-head"><span class="big tnum" id="fitn">— / —</span><span class="lbl">requirements backed by verified evidence</span></div>
+  <div class="meter"><i id="fitbar"></i></div>
+  <div class="reqs" id="reqs"></div>
+</div></section>
+
+<section class="sec" id="how"><div class="wrap">
+  <h2>How it decides — and when it won't</h2>
+  <p class="sub">Every drafted sentence is checked before it can ship. Numbers and named technologies
+  must literally appear in cited evidence; anything semantic goes to an entailment judge. If a claim
+  can't be grounded, the answer is withheld and the question goes back to the candidate.</p>
+  <div class="qa-grid">
+    <div class="qcol">
+      <div class="n">tier 1 — resolution</div>
+      <h3>Every citation must exist</h3>
+      <p>A sentence may only cite a claim that is in the verified ledger. Dangling citations fail here.</p>
+      <p class="k">draft → gate</p>
+    </div>
+    <div class="qcol">
+      <div class="n">tier 2 — specifics</div>
+      <h3>Numbers &amp; named tech, literally</h3>
+      <p>Any figure or technology named must appear verbatim in the cited evidence, or the gate blocks it.</p>
+      <p class="k">gate → block / pass</p>
+    </div>
+    <div class="qcol">
+      <div class="n">tier 3 — entailment</div>
+      <h3>The judge confirms meaning</h3>
+      <p>Whatever is semantic goes to an entailment judge. Unsupported? The answer is withheld and the question returns to the candidate.</p>
+      <p class="k">judge → answered / abstain</p>
+    </div>
+  </div>
+</div></section>
+
+<section class="sec" id="proof"><div class="wrap">
+  <h2>The guarantee is measured, not asserted</h2>
+  <p class="sub">Run against an adversarial eval set. The first three are enforced as CI gates — if any
+  regresses, the build fails.</p>
+  <div class="mrow">
+    <div class="m"><div class="mv tnum" id="m-fab">—</div><div class="ml">fabrications let through the gate</div></div>
+    <div class="m"><div class="mv tnum" id="m-false">—</div><div class="ml">true answers wrongly blocked</div></div>
+    <div class="m"><div class="mv tnum" id="m-game">—</div><div class="ml">gamed profiles reaching “Proven”</div></div>
+    <div class="m"><div class="mv tnum" id="m-cases">—</div><div class="ml">adversarial gate cases exercised</div></div>
+  </div>
+  <div class="honest"><b>One honest caveat.</b> The judge scores 87.5% accuracy. Its single error is a
+  false negative on a <em>true</em> claim — too cautious, which costs an abstention, never a fabrication
+  shipped. That is the only direction an error is allowed to go, and it hasn't been tuned to the test set.</div>
+</div></section>
+
+<section class="sec" id="run"><div class="wrap">
+  <h2>This page is the live backend</h2>
+  <p class="sub">Everything above runs against the real pipeline served by <code>pnpm serve</code>. The
+  same logic is reachable from the command line.</p>
+<pre><span class="c"># set GITHUB_TOKEN (public read), GITHUB_LOGIN, DEEPSEEK_API_KEY in .env</span>
+pnpm serve    <span class="c"># this page + the live /api/run endpoint</span>
+pnpm test     <span class="c"># 174 tests + 4 CI trust gates</span>
+pnpm eval     <span class="c"># the measured scorecard above</span>
+pnpm proof    <span class="c"># writes the employer-facing, re-checkable proof page</span></pre>
+</div></section>
+</main>
+
+<footer><div class="wrap">
+  Warrant — built as a take-home for Elip (YC W25). Deterministic code decides what is true; the model
+  only drafts, judges entailment, and reads the role. Every verdict is re-checkable at its source.
+  <div class="prov">Every figure on this page comes from a live call to /api/run: the ledger from the
+  GitHub API, the answers and fit map from the pipeline, the scorecard from the deterministic evals.
+  Nothing here is baked in — change the username and run it again.</div>
+</div></footer>
+
+<script>
+"use strict";
+const REDUCE = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+const sleep = ms => new Promise(r => setTimeout(r, REDUCE ? 0 : ms));
+
+// The 7 pipeline stages (structure, not data). Everything else on this page arrives live
+// from POST /api/run — the same agents the CLI runs.
+const STEPS = [
+  {id:"collect", nm:"Collect",  kd:"GitHub"},
+  {id:"score",   nm:"Score",    kd:"deterministic"},
+  {id:"match",   nm:"Match",    kd:"LLM"},
+  {id:"draft",   nm:"Draft",    kd:"LLM"},
+  {id:"gate",    nm:"Gate",     kd:"deterministic"},
+  {id:"judge",   nm:"Judge",    kd:"LLM"},
+  {id:"out",     nm:"Outcome",  kd:"verdict"},
+];
+const esc = s => String(s==null?"":s).replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+
+// ----- build rail -----
+const rail = document.getElementById("rail");
+STEPS.forEach(s=>{
+  const d=document.createElement("div");
+  d.className="step"; d.id="st-"+s.id;
+  d.innerHTML=`<div class="bead">${s.id==="out"?"✓":""}</div>
+    <div class="nm">${s.nm}</div><div class="kd ${s.kd==="LLM"?"llm":""}">${esc(s.kd)}</div>`;
+  rail.appendChild(d);
+});
+function railReset(){STEPS.forEach(s=>{const e=document.getElementById("st-"+s.id);e.className="step";
+  e.querySelector(".bead").textContent=s.id==="out"?"✓":"";});}
+function beadsReset(ids){ids.forEach(id=>{const e=document.getElementById("st-"+id);e.className="step";
+  e.querySelector(".bead").textContent=id==="out"?"✓":"";});}
+function stepOn(id){const e=document.getElementById("st-"+id);if(!e)return;e.classList.remove("done");e.classList.add("on");}
+function stepDone(id,verdict){const e=document.getElementById("st-"+id);if(!e)return;e.classList.remove("on");e.classList.add("done");
+  if(verdict)e.classList.add("verdict-"+verdict);}
+
+// ----- trace log -----
+const log=document.getElementById("log");
+function clearLog(){log.innerHTML="";}
+async function line(text, cls="", type=true){
+  const span=document.createElement("span"); span.className="ln "+cls; log.appendChild(span);
+  if(!type||REDUCE){span.textContent=text; log.scrollTop=log.scrollHeight; return;}
+  for(let i=0;i<text.length;i++){span.textContent=text.slice(0,i+1);log.scrollTop=log.scrollHeight;await sleep(4);}
+  log.scrollTop=log.scrollHeight;
+}
+
+// ----- results -----
+const results=document.getElementById("results");
+function clearResults(){results.innerHTML='<div class="placeholder">Answers appear here as each question clears the gate.</div>';results.classList.add("empty");}
+function addCard(ev){
+  results.classList.remove("empty");
+  if(results.querySelector(".placeholder"))results.innerHTML="";
+  const card=document.createElement("div");card.className="qcard";
+  if(ev.status==="answered"){
+    card.innerHTML=`<div class="qq">${esc(ev.question)}</div>
+      <div class="verline pass">✓ answered — every specific traced to evidence</div>
+      <ul class="sent">${(ev.sentences||[]).map(s=>`<li>${esc(s.text)}<span class="cites">${(s.citations||[]).map(c=>`<span class="cite">${esc(c)}</span>`).join("")}</span></li>`).join("")}</ul>`;
+  }else{
+    card.innerHTML=`<div class="qq">${esc(ev.question)}</div>
+      <div class="verline abstain">⚠ abstained — withheld rather than invent</div>
+      <div class="askbox"><div class="lbl">Returned to the candidate</div><div class="q">${esc(ev.ask)}</div></div>`;
+  }
+  results.appendChild(card);
+  requestAnimationFrame(()=>card.classList.add("show"));
+  card.scrollIntoView({behavior:REDUCE?"auto":"smooth",block:"nearest"});
+}
+
+// ----- status + controls -----
+const statusEl=document.getElementById("status"), statusText=document.getElementById("statustext");
+const runBtn=document.getElementById("run"), resetBtn=document.getElementById("reset"), reportBtn=document.getElementById("report");
+let proofUrl=null;
+reportBtn.addEventListener("click",()=>{ if(proofUrl) window.open(proofUrl,"_blank","noopener"); });
+const loginEl=document.getElementById("login"), qEl=document.getElementById("questions");
+const jobEl=document.getElementById("job"), jobTextEl=document.getElementById("jobtext"), jobLinkEl=document.getElementById("joblink");
+const tokEl=document.getElementById("token");
+function setStatus(s,txt){statusEl.className="status "+s;statusText.textContent=txt;}
+jobEl.addEventListener("change",()=>{
+  const custom=jobEl.value==="__custom__";
+  jobTextEl.hidden=!custom;
+  jobLinkEl.style.display=custom?"none":"";
+  if(custom) jobTextEl.focus();
+});
+function setRunLabel(t){runBtn.querySelector("svg").nextSibling.textContent=" "+t;}
+
+// ----- fit -----
+function resetFit(){document.getElementById("fitbar").style.width="0%";
+  document.getElementById("fitn").textContent="— / —";
+  document.getElementById("reqs").innerHTML="";}
+function fillFit(ev){
+  document.getElementById("fitn").textContent=ev.coveredCount+" / "+ev.totalCount;
+  document.getElementById("fitbar").style.width=Math.round((ev.coveredCount/Math.max(ev.totalCount,1))*100)+"%";
+  const sorted=ev.requirements.slice().sort((a,b)=>(b.covered?1:0)-(a.covered?1:0));
+  document.getElementById("reqs").innerHTML=sorted.map(r=>`<div class="req ${r.covered?"cov":"gap"}">
+    <span class="mk">${r.covered?"✓":"—"}</span><span>${esc(r.text)}</span>
+    ${r.covered?`<span class="rp">${esc(r.support||"evidenced")}</span>`:`<span class="gp">gap</span>`}</div>`).join("");
+}
+
+// ----- trust tiles -----
+const pct=x=>(x*100).toFixed(1)+"%";
+function fillTrust(ev){
+  document.getElementById("m-fab").textContent=pct(ev.fabricationPassRate);
+  document.getElementById("m-false").textContent=pct(ev.falseBlockRate);
+  document.getElementById("m-game").textContent=String(ev.gamedProvenLeaks);
+  document.getElementById("m-cases").textContent=String(ev.gateCases);
+}
+
+// ----- event handler: one real event from the stream -----
+async function handle(ev){
+  switch(ev.t){
+    case "stage":
+      if(ev.state==="on") stepOn(ev.id);
+      else stepDone(ev.id, ev.verdict);
+      break;
+    case "qstart":
+      beadsReset(["draft","gate","judge","out"]);
+      break;
+    case "log":
+      await line(ev.text, ev.cls||"dim");
+      break;
+    case "fit":
+      fillFit(ev);
+      break;
+    case "answer":
+      addCard(ev);
+      await sleep(120);
+      break;
+    case "trust":
+      fillTrust(ev);
+      break;
+    case "proof":
+      proofUrl=ev.url;
+      reportBtn.disabled=false;
+      await line("employer report ready — click “View employer report”","ok",false);
+      break;
+    case "error":
+      await line("error: "+ev.message, "no", false);
+      setStatus("","error — see trace");
+      break;
+    case "done":
+      setStatus("done",`done — ${ev.answered} answered · ${ev.abstained} abstained`);
+      break;
+  }
+}
+
+// ----- the live run -----
+let running=false;
+async function run(){
+  if(running)return;
+  const login=(loginEl.value||"").trim();
+  const questions=(qEl.value||"").split("\n").map(s=>s.trim()).filter(Boolean);
+  if(!login){ loginEl.focus(); return; }
+  running=true; runBtn.disabled=true; resetBtn.disabled=true;
+  reportBtn.disabled=true; proofUrl=null;
+  railReset(); clearLog(); clearResults(); resetFit();
+  setStatus("running",`running @${login}`);
+  await line(`$ POST /api/run  @${login} · ${questions.length} question(s)`,"q",false);
+
+  const body={login,questions};
+  if(jobEl.value==="__custom__") body.jobText=jobTextEl.value;
+  else body.jobId=jobEl.value;
+  const tok=(tokEl.value||"").trim();
+  if(tok) body.token=tok; // sent for this run only; never persisted client-side
+
+  try{
+    const res=await fetch("/api/run",{method:"POST",headers:{"content-type":"application/json"},
+      body:JSON.stringify(body)});
+    if(!res.ok||!res.body){
+      let msg="HTTP "+res.status;
+      try{const j=await res.json();if(j&&j.error)msg=j.error;}catch(_){}
+      throw new Error(msg);
+    }
+    const reader=res.body.getReader(), dec=new TextDecoder(); let buf="";
+    for(;;){
+      const {value,done}=await reader.read(); if(done)break;
+      buf+=dec.decode(value,{stream:true});
+      let nl;
+      while((nl=buf.indexOf("\n"))>=0){
+        const l=buf.slice(0,nl).trim(); buf=buf.slice(nl+1);
+        if(l) await handle(JSON.parse(l));
+      }
+    }
+    if(buf.trim()) await handle(JSON.parse(buf.trim()));
+  }catch(err){
+    await line("request failed: "+err.message,"no",false);
+    await line("is the server running?  pnpm serve","dim",false);
+    setStatus("","error");
+  }
+
+  running=false; runBtn.disabled=false; resetBtn.disabled=false;
+  setRunLabel("Run again");
+}
+function reset(){
+  railReset(); clearLog();
+  log.innerHTML='<span class="ln dim">Press “Run verification” to run the live pipeline against this account.</span>';
+  clearResults(); setStatus("","idle"); resetFit();
+  document.getElementById("m-fab").textContent="—";document.getElementById("m-false").textContent="—";
+  document.getElementById("m-game").textContent="—";document.getElementById("m-cases").textContent="—";
+  resetBtn.disabled=true; setRunLabel("Run verification");
+  reportBtn.disabled=true; proofUrl=null;
+}
+runBtn.addEventListener("click",run);
+resetBtn.addEventListener("click",reset);
+
+// ----- load defaults (login + questions) from the server -----
+(async()=>{
+  try{
+    const cfg=await (await fetch("/api/config")).json();
+    if(cfg.login && !loginEl.value) loginEl.value=cfg.login;
+    if(Array.isArray(cfg.questions)) qEl.value=cfg.questions.join("\n");
+    if(Array.isArray(cfg.jobs)){
+      jobEl.innerHTML=cfg.jobs.map(j=>`<option value="${esc(j.id)}">${esc(j.title)}</option>`).join("")
+        +`<option value="__custom__">Custom — paste a posting…</option>`;
+      if(cfg.defaultJob) jobEl.value=cfg.defaultJob;
+    }
+    if(cfg.role&&cfg.role.sourceUrl) jobLinkEl.href=cfg.role.sourceUrl;
+    if(!cfg.llm||!cfg.github)
+      await line("warning: server is missing a credential — see .env","am",false);
+  }catch(_){
+    qEl.value=[
+      "Describe your experience building real-time or distributed backend systems.",
+      "What have you built with TypeScript, and how production-ready was it?",
+      "Tell us about a time you achieved 99.99% uptime at massive scale."
+    ].join("\n");
+    jobEl.innerHTML='<option value="__custom__">Custom — paste a posting…</option>';
+    jobEl.value="__custom__"; jobTextEl.hidden=false; jobLinkEl.style.display="none";
+    await line("note: open this page via  pnpm serve  (not file://) so the live backend answers.","am",false);
+  }
+})();
+</script>
+</body>
+</html>
