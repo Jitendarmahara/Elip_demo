@@ -10,6 +10,9 @@ function claimText(s: SkillEvidence): string {
     const desc = repoEv?.excerpt?.trim();
     return desc && desc !== s.skill ? `Built ${s.skill}: ${desc}` : `Built the public project "${s.skill}"`;
   }
+  if (s.category === 'skill') {
+    return `Uses ${s.skill} (evidenced by dependency manifests in public repositories)`;
+  }
   return `Works in ${s.skill} (evidenced in public repositories)`;
 }
 

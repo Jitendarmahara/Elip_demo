@@ -5,7 +5,8 @@ import type { Evidence } from '../domain/types';
 
 export interface SkillEvidence {
   skill: string;
-  category: 'project' | 'language';
+  // 'skill' = inferred from a dependency manifest (e.g. PostgreSQL from a `pg` dependency).
+  category: 'project' | 'language' | 'skill';
   evidence: Evidence[];
 }
 
